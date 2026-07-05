@@ -1,0 +1,89 @@
+import { Clock } from "three";
+import { KeyboardInput } from "./input/KeyboardInput";
+import { TruckSimulation } from "./simulation/TruckSimulation";
+import { AudioEngine } from "../audio/AudioEngine";
+import { GameRenderer } from "../render/app/GameRenderer";
+import { GameMenu, type GameSettings } from "../ui/GameMenu";
+import { Hud } from "../ui/Hud";
+
+export class Game {
+  private readonly clock = new Clock();
+  private readonly input = new KeyboardInput();
+  private readonly simulation = new TruckSimulation();
+  private readonly audio = new AudioEngine();
+  private readonly renderer: GameRenderer;
+  private readonly hud: Hud;
+  private readonly menu: GameMenu;
+  private isGameplayActive = false;
+
+  public constructor(root: HTMLElement) {
+    this.renderer = new GameRenderer(root);
+    this.hud = new Hud(root, () => {
+      this.simulation.startNewDelivery();
+    });
+    this.menu = new GameMenu(root, {
+      onStart: () => {
+        this.isGameplayActive = true;
+        this.input.setEnabled(true);
+      },
+      onResume: () => {
+        this.isGameplayActive = true;
+        this.input.setEnabled(true);
+      },
+      onRestart: () => {
+        this.simulation.startNewDelivery();
+        this.isGameplayActive = true;
+        this.input.setEnabled(true);
+      },
+      onMainMenu: () => {
+        this.isGameplayActive = false;
+        this.input.setEnabled(false);
+      },
+      onSettingsChange: (settings) => {
+        this.applySettings(settings);
+      },
+      onModeChange: (mode) => {
+        const menuBlocksGameplay = mode !== "hidden";
+        this.input.setEnabled(!menuBlocksGameplay && this.isGameplayActive);
+      },
+    });
+    this.applySettings(this.menu.getSettings());
+    this.input.setEnabled(false);
+  }
+
+  public start(): void {
+    this.input.connect();
+    this.audio.connectUnlockEvents();
+
+    this.renderer.setAnimationLoop(() => {
+      const deltaSeconds = Math.min(this.clock.getDelta(), 0.05);
+      if (this.isGameplayActive && !this.menu.isBlockingGameplay()) {
+        const inputState = this.input.getState();
+
+        if (inputState.camera) {
+          this.menu.setCameraMode(this.renderer.cycleCameraMode());
+        }
+
+        this.simulation.update(deltaSeconds, inputState);
+      }
+
+      const gameState = this.simulation.getState();
+
+      this.renderer.render(gameState, deltaSeconds);
+      this.hud.update(gameState, this.renderer.getCameraMode());
+      this.menu.update(gameState, deltaSeconds);
+
+      if (this.isGameplayActive && !this.menu.isBlockingGameplay()) {
+        this.audio.update(gameState);
+      }
+    });
+  }
+
+  private applySettings(settings: GameSettings): void {
+    this.renderer.setGraphicsQuality(settings.graphicsQuality);
+    this.renderer.setCameraShakeEnabled(settings.cameraShake);
+    this.renderer.setCameraMode(settings.cameraMode);
+    this.audio.setSettings(settings.soundVolume / 100, settings.engineSound);
+    this.hud.setUiScale(settings.uiScale);
+  }
+}
