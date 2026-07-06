@@ -7,6 +7,9 @@ export type InputState = {
   interact: boolean;
   reset: boolean;
   camera: boolean;
+  leftIndicator: boolean;
+  rightIndicator: boolean;
+  hazardLights: boolean;
 };
 
 export type TruckState = {
@@ -16,6 +19,10 @@ export type TruckState = {
   throttle: number;
   braking: number;
   steering: number;
+  steerAngle: number;
+  gear: number;
+  rpm: number;
+  shifting: boolean;
 };
 
 export type TrailerState = {
@@ -23,6 +30,7 @@ export type TrailerState = {
   heading: number;
   attached: boolean;
   angleToTruck: number;
+  signedAngleToTruck: number;
 };
 
 export type MissionPhase = "pickup" | "hauling" | "delivered";
@@ -37,6 +45,16 @@ export type ParkingAssistState = {
   ready: boolean;
 };
 
+export type CouplingAssistState = {
+  active: boolean;
+  distance: ParkingCheck;
+  angle: ParkingCheck;
+  ready: boolean;
+  inProgress: boolean;
+  progress: number;
+  status: "align" | "ready" | "coupling" | "attached";
+};
+
 export type DeliveryResult = {
   elapsedSeconds: number;
   distanceMeters: number;
@@ -44,14 +62,25 @@ export type DeliveryResult = {
   balance: number;
 };
 
+export type DeliveryJob = {
+  id: string;
+  title: string;
+  cargo: string;
+  distanceMeters: number;
+  reward: number;
+  difficulty: "Easy" | "Normal" | "Hard";
+};
+
 export type MissionState = {
   phase: MissionPhase;
+  job: DeliveryJob;
   objective: string;
   cargoAttached: boolean;
   distanceToTarget: number;
   canInteract: boolean;
   message: string;
   parkingAssist: ParkingAssistState;
+  couplingAssist: CouplingAssistState;
   result: DeliveryResult | null;
 };
 
@@ -61,9 +90,19 @@ export type GameEvents = {
   hardBrake: boolean;
 };
 
+export type LightsState = {
+  leftIndicator: boolean;
+  rightIndicator: boolean;
+  hazardLights: boolean;
+  indicatorTimer: number;
+  indicatorBlinkOn: boolean;
+  brakeLights: boolean;
+};
+
 export type GameState = {
   truck: TruckState;
   trailer: TrailerState;
   mission: MissionState;
   events: GameEvents;
+  lights: LightsState;
 };

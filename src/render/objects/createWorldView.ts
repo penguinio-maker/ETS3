@@ -24,19 +24,19 @@ const worldConfig = {
 } as const;
 
 const materials = {
-  ground: new MeshStandardMaterial({ color: "#5e7d4f", roughness: 1 }),
-  road: new MeshStandardMaterial({ color: "#303437", roughness: 0.96 }),
-  shoulder: new MeshStandardMaterial({ color: "#928d63", roughness: 1 }),
-  yard: new MeshStandardMaterial({ color: "#3a3f40", roughness: 0.98 }),
-  line: new MeshStandardMaterial({ color: "#efe5cd", roughness: 0.78 }),
-  curb: new MeshStandardMaterial({ color: "#c1bca9", roughness: 0.84 }),
-  pickup: new MeshStandardMaterial({ color: "#cfa64f", roughness: 0.72 }),
-  delivery: new MeshStandardMaterial({ color: "#839097", roughness: 0.72 }),
-  signPost: new MeshStandardMaterial({ color: "#596165", roughness: 0.82 }),
-  lamp: new MeshStandardMaterial({ color: "#24272a", roughness: 0.75 }),
+  ground: new MeshStandardMaterial({ color: "#667f53", roughness: 0.96 }),
+  road: new MeshStandardMaterial({ color: "#30363a", roughness: 0.9 }),
+  shoulder: new MeshStandardMaterial({ color: "#9a9870", roughness: 0.98 }),
+  yard: new MeshStandardMaterial({ color: "#3f4648", roughness: 0.92 }),
+  line: new MeshStandardMaterial({ color: "#f3ead5", roughness: 0.68 }),
+  curb: new MeshStandardMaterial({ color: "#c9c2ad", roughness: 0.72 }),
+  pickup: new MeshStandardMaterial({ color: "#c9a04a", roughness: 0.68 }),
+  delivery: new MeshStandardMaterial({ color: "#7f8e90", roughness: 0.66 }),
+  signPost: new MeshStandardMaterial({ color: "#5c666a", roughness: 0.66, metalness: 0.12 }),
+  lamp: new MeshStandardMaterial({ color: "#26292b", roughness: 0.56, metalness: 0.22 }),
   lampGlow: new MeshBasicMaterial({ color: "#ffe2a6" }),
-  tree: new MeshStandardMaterial({ color: "#46663e", roughness: 1 }),
-  trunk: new MeshStandardMaterial({ color: "#5c4835", roughness: 1 }),
+  tree: new MeshStandardMaterial({ color: "#4d7442", roughness: 0.92 }),
+  trunk: new MeshStandardMaterial({ color: "#655039", roughness: 0.96 }),
 };
 
 const deliveryColors: Record<ParkingCheck, string> = {

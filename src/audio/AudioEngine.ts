@@ -1,12 +1,30 @@
 import type { GameState } from "../game/simulation/types";
 
-const engineVolume = 0.055;
+export const AUDIO_TUNING = {
+  idleVolume: 0.025,
+  loadVolume: 0.05,
+  windVolume: 0.036,
+  idlePitch: 42,
+  minLoadPitch: 54,
+  maxLoadPitch: 116,
+  pitchThrottleBoost: 18,
+  idleSmoothing: 0.18,
+  loadSmoothing: 0.11,
+  windSmoothing: 0.22,
+  masterRamp: 0.08,
+  brakeHissVolume: 0.028,
+} as const;
 
 export class AudioEngine {
   private context: AudioContext | null = null;
   private masterGain: GainNode | null = null;
-  private engineOscillator: OscillatorNode | null = null;
-  private engineGain: GainNode | null = null;
+  private idleGain: GainNode | null = null;
+  private loadGain: GainNode | null = null;
+  private windGain: GainNode | null = null;
+  private idleOscillator: OscillatorNode | null = null;
+  private idlePulseOscillator: OscillatorNode | null = null;
+  private loadOscillator: OscillatorNode | null = null;
+  private loadSubOscillator: OscillatorNode | null = null;
   private unlocked = false;
   private volume = 0.7;
   private engineEnabled = true;
@@ -21,19 +39,63 @@ export class AudioEngine {
   }
 
   public update(gameState: GameState): void {
-    if (!this.context || !this.engineGain || !this.engineOscillator || !this.unlocked) {
+    const context = this.context;
+    const idleGainNode = this.idleGain;
+    const loadGainNode = this.loadGain;
+    const windGainNode = this.windGain;
+    const idleOscillator = this.idleOscillator;
+    const idlePulseOscillator = this.idlePulseOscillator;
+    const loadOscillator = this.loadOscillator;
+    const loadSubOscillator = this.loadSubOscillator;
+
+    if (
+      !context ||
+      !this.unlocked ||
+      !idleGainNode ||
+      !loadGainNode ||
+      !windGainNode ||
+      !idleOscillator ||
+      !idlePulseOscillator ||
+      !loadOscillator ||
+      !loadSubOscillator
+    ) {
       return;
     }
 
-    const now = this.context.currentTime;
-    const speed01 = Math.min(Math.abs(gameState.truck.speed) / 30, 1);
+    const now = context.currentTime;
+    const speed01 = Math.min(Math.abs(gameState.truck.speed) / 26, 1);
+    const rpm01 = Math.min(Math.max((gameState.truck.rpm - 650) / (2150 - 650), 0), 1);
     const throttle = gameState.truck.throttle;
-    const load = gameState.trailer.attached ? 0.9 : 0;
-    const frequency = 46 + speed01 * 44 + throttle * 22 - load * 6;
-    const gain = this.engineEnabled ? engineVolume * (0.35 + speed01 * 0.45 + throttle * 0.55) : 0;
+    const braking = gameState.truck.braking;
+    const attachedLoad = gameState.trailer.attached ? 0.12 : 0;
+    const throttleLoad = Math.max(throttle - braking * 0.35, 0);
+    const coasting = throttle < 0.08 && Math.abs(gameState.truck.speed) > 2;
+    const pitch =
+      AUDIO_TUNING.minLoadPitch +
+      rpm01 * (AUDIO_TUNING.maxLoadPitch - AUDIO_TUNING.minLoadPitch) +
+      throttleLoad * AUDIO_TUNING.pitchThrottleBoost -
+      attachedLoad * 18;
+    const idleGain = this.engineEnabled
+      ? AUDIO_TUNING.idleVolume * (0.75 + (1 - speed01) * 0.25) * (1 - throttleLoad * 0.45)
+      : 0;
+    const loadGain = this.engineEnabled
+      ? AUDIO_TUNING.loadVolume * (throttleLoad * 0.95 + speed01 * 0.2 + attachedLoad) * (coasting ? 0.45 : 1)
+      : 0;
+    const windGain = this.engineEnabled
+      ? AUDIO_TUNING.windVolume * Math.pow(speed01, 1.7) * (braking > 0.25 ? 0.72 : 1)
+      : 0;
 
-    this.engineOscillator.frequency.setTargetAtTime(frequency, now, 0.08);
-    this.engineGain.gain.setTargetAtTime(gain, now, 0.12);
+    idleOscillator.frequency.setTargetAtTime(
+      AUDIO_TUNING.idlePitch + throttleLoad * 4 + Math.sin(now * 4.1) * 0.8,
+      now,
+      AUDIO_TUNING.idleSmoothing,
+    );
+    idlePulseOscillator.frequency.setTargetAtTime(AUDIO_TUNING.idlePitch * 0.5 + speed01 * 5, now, 0.2);
+    loadOscillator.frequency.setTargetAtTime(pitch, now, AUDIO_TUNING.loadSmoothing);
+    loadSubOscillator.frequency.setTargetAtTime(pitch * 0.5, now, AUDIO_TUNING.loadSmoothing);
+    idleGainNode.gain.setTargetAtTime(idleGain, now, AUDIO_TUNING.idleSmoothing);
+    loadGainNode.gain.setTargetAtTime(loadGain, now, AUDIO_TUNING.loadSmoothing);
+    windGainNode.gain.setTargetAtTime(windGain, now, AUDIO_TUNING.windSmoothing);
 
     if (gameState.events.hardBrake) {
       this.playBrake();
@@ -53,11 +115,14 @@ export class AudioEngine {
     this.engineEnabled = engineEnabled;
 
     if (this.masterGain) {
-      this.masterGain.gain.value = this.volume;
+      this.masterGain.gain.setTargetAtTime(this.volume, this.masterGain.context.currentTime, AUDIO_TUNING.masterRamp);
     }
 
-    if (!engineEnabled && this.engineGain && this.context) {
-      this.engineGain.gain.setTargetAtTime(0, this.context.currentTime, 0.08);
+    if (!engineEnabled && this.context && this.idleGain && this.loadGain && this.windGain) {
+      const now = this.context.currentTime;
+      this.idleGain.gain.setTargetAtTime(0, now, AUDIO_TUNING.masterRamp);
+      this.loadGain.gain.setTargetAtTime(0, now, AUDIO_TUNING.masterRamp);
+      this.windGain.gain.setTargetAtTime(0, now, AUDIO_TUNING.masterRamp);
     }
   }
 
@@ -72,17 +137,78 @@ export class AudioEngine {
     this.masterGain.gain.value = this.volume;
     this.masterGain.connect(this.context.destination);
 
-    this.engineGain = this.context.createGain();
-    this.engineGain.gain.value = 0;
-    this.engineGain.connect(this.masterGain);
-
-    this.engineOscillator = this.context.createOscillator();
-    this.engineOscillator.type = "sawtooth";
-    this.engineOscillator.frequency.value = 44;
-    this.engineOscillator.connect(this.engineGain);
-    this.engineOscillator.start();
+    this.createEngineLayers();
 
     this.unlocked = true;
+  }
+
+  private createEngineLayers(): void {
+    const context = this.context;
+    const master = this.masterGain;
+
+    if (!context || !master) {
+      return;
+    }
+
+    this.idleGain = context.createGain();
+    this.loadGain = context.createGain();
+    this.windGain = context.createGain();
+    this.idleGain.gain.value = 0;
+    this.loadGain.gain.value = 0;
+    this.windGain.gain.value = 0;
+
+    const idleFilter = context.createBiquadFilter();
+    idleFilter.type = "lowpass";
+    idleFilter.frequency.value = 420;
+    idleFilter.Q.value = 0.45;
+
+    const loadFilter = context.createBiquadFilter();
+    loadFilter.type = "lowpass";
+    loadFilter.frequency.value = 760;
+    loadFilter.Q.value = 0.7;
+
+    const windFilter = context.createBiquadFilter();
+    windFilter.type = "bandpass";
+    windFilter.frequency.value = 980;
+    windFilter.Q.value = 0.55;
+
+    this.idleOscillator = context.createOscillator();
+    this.idleOscillator.type = "triangle";
+    this.idleOscillator.frequency.value = AUDIO_TUNING.idlePitch;
+    this.idlePulseOscillator = context.createOscillator();
+    this.idlePulseOscillator.type = "sine";
+    this.idlePulseOscillator.frequency.value = AUDIO_TUNING.idlePitch * 0.5;
+
+    this.loadOscillator = context.createOscillator();
+    this.loadOscillator.type = "sawtooth";
+    this.loadOscillator.frequency.value = AUDIO_TUNING.minLoadPitch;
+    this.loadSubOscillator = context.createOscillator();
+    this.loadSubOscillator.type = "triangle";
+    this.loadSubOscillator.frequency.value = AUDIO_TUNING.minLoadPitch * 0.5;
+
+    const windSource = context.createBufferSource();
+    windSource.buffer = createNoiseBuffer(context, 1.4, false);
+    windSource.loop = true;
+
+    this.idleOscillator.connect(idleFilter);
+    this.idlePulseOscillator.connect(idleFilter);
+    idleFilter.connect(this.idleGain);
+    this.idleGain.connect(master);
+
+    this.loadOscillator.connect(loadFilter);
+    this.loadSubOscillator.connect(loadFilter);
+    loadFilter.connect(this.loadGain);
+    this.loadGain.connect(master);
+
+    windSource.connect(windFilter);
+    windFilter.connect(this.windGain);
+    this.windGain.connect(master);
+
+    this.idleOscillator.start();
+    this.idlePulseOscillator.start();
+    this.loadOscillator.start();
+    this.loadSubOscillator.start();
+    windSource.start();
   }
 
   private playBrake(): void {
@@ -94,23 +220,23 @@ export class AudioEngine {
     }
 
     const now = context.currentTime;
-    const noise = createNoiseBuffer(context, 0.16);
+    const noise = createNoiseBuffer(context, 0.22, true);
     const source = context.createBufferSource();
     const filter = context.createBiquadFilter();
     const gain = context.createGain();
 
     source.buffer = noise;
     filter.type = "bandpass";
-    filter.frequency.value = 950;
-    filter.Q.value = 0.9;
+    filter.frequency.value = 1150;
+    filter.Q.value = 0.7;
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.045, now + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    gain.gain.exponentialRampToValueAtTime(AUDIO_TUNING.brakeHissVolume, now + 0.035);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
     source.connect(filter);
     filter.connect(gain);
     gain.connect(master);
     source.start(now);
-    source.stop(now + 0.17);
+    source.stop(now + 0.23);
   }
 
   private playClunk(): void {
@@ -127,12 +253,12 @@ export class AudioEngine {
       const gain = context.createGain();
       oscillator.type = "triangle";
       oscillator.frequency.value = frequency;
-      gain.gain.setValueAtTime(0.08, now + offset);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.12);
+      gain.gain.setValueAtTime(0.052, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.11);
       oscillator.connect(gain);
       gain.connect(master);
       oscillator.start(now + offset);
-      oscillator.stop(now + offset + 0.13);
+      oscillator.stop(now + offset + 0.12);
     }
   }
 
@@ -164,13 +290,14 @@ export class AudioEngine {
   }
 }
 
-function createNoiseBuffer(context: AudioContext, durationSeconds: number): AudioBuffer {
+function createNoiseBuffer(context: AudioContext, durationSeconds: number, fadeOut: boolean): AudioBuffer {
   const sampleCount = Math.floor(context.sampleRate * durationSeconds);
   const buffer = context.createBuffer(1, sampleCount, context.sampleRate);
   const data = buffer.getChannelData(0);
 
   for (let index = 0; index < sampleCount; index += 1) {
-    data[index] = (Math.random() * 2 - 1) * (1 - index / sampleCount);
+    const fade = fadeOut ? 1 - index / sampleCount : 1;
+    data[index] = (Math.random() * 2 - 1) * fade;
   }
 
   return buffer;

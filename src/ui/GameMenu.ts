@@ -1,4 +1,6 @@
-import type { GameState } from "../game/simulation/types";
+import { DELIVERY_JOBS } from "../game/simulation/TruckSimulation";
+import { formatKeyCode, InputManager, type InputAction } from "../game/input/InputManager";
+import type { DeliveryJob, GameState } from "../game/simulation/types";
 import type { CameraMode, GraphicsQuality } from "../render/app/GameRenderer";
 
 export type UiScale = "small" | "normal" | "large";
@@ -11,12 +13,16 @@ export type GameSettings = {
   showFps: boolean;
   uiScale: UiScale;
   cameraMode: CameraMode;
+  cameraSensitivity: number;
+  cameraSmoothing: number;
+  steeringSensitivity: number;
+  transmissionMode: "automatic" | "manual";
 };
 
-type MenuMode = "main" | "pause" | "settings" | "controls" | "hidden";
+type MenuMode = "main" | "jobs" | "pause" | "settings" | "controls" | "hidden";
 
 type MenuCallbacks = {
-  onStart: () => void;
+  onStart: (job: DeliveryJob) => void;
   onResume: () => void;
   onRestart: () => void;
   onMainMenu: () => void;
@@ -35,6 +41,34 @@ const defaultSettings: GameSettings = {
   showFps: false,
   uiScale: "normal",
   cameraMode: "chase",
+  cameraSensitivity: 1,
+  cameraSmoothing: 1,
+  steeringSensitivity: 1,
+  transmissionMode: "automatic",
+};
+
+const rebindableActions: InputAction[] = [
+  "leftIndicator",
+  "rightIndicator",
+  "hazardLights",
+  "camera",
+  "reset",
+  "interact",
+  "pause",
+];
+
+const actionLabels: Record<InputAction, string> = {
+  accelerate: "Accelerate",
+  brake: "Brake / Reverse",
+  steerLeft: "Steer Left",
+  steerRight: "Steer Right",
+  interact: "Interaction",
+  reset: "Reset Vehicle",
+  camera: "Camera Switch",
+  leftIndicator: "Left Indicator",
+  rightIndicator: "Right Indicator",
+  hazardLights: "Hazard Lights",
+  pause: "Pause",
 };
 
 export class GameMenu {
@@ -44,15 +78,17 @@ export class GameMenu {
   private readonly body: HTMLElement;
   private readonly deliveryText: HTMLElement;
   private readonly fpsCounter: HTMLElement;
+  private readonly inputManager: InputManager;
   private readonly callbacks: MenuCallbacks;
   private settings: GameSettings;
   private mode: MenuMode = "main";
   private lastModeBeforeSettings: MenuMode = "main";
+  private listeningForAction: InputAction | null = null;
   private frameCount = 0;
   private fpsElapsed = 0;
   private hasStarted = localStorage.getItem(hasStartedKey) === "true";
 
-  public constructor(root: HTMLElement, callbacks: MenuCallbacks) {
+  public constructor(root: HTMLElement, inputManager: InputManager, callbacks: MenuCallbacks) {
     this.root = document.createElement("div");
     this.root.className = "game-menu";
     this.root.innerHTML = `
@@ -68,6 +104,7 @@ export class GameMenu {
     `;
     root.appendChild(this.root);
 
+    this.inputManager = inputManager;
     this.callbacks = callbacks;
     this.titleValue = requireElement(this.root, "[data-menu-title]");
     this.deliveryText = requireElement(this.root, "[data-delivery-text]");
@@ -98,7 +135,7 @@ export class GameMenu {
     this.body.innerHTML = `
       <div class="menu-actions">
         ${this.hasStarted ? `<button type="button" data-action="continue">Continue</button>` : ""}
-        <button type="button" data-action="start">Start Game</button>
+        <button type="button" data-action="jobs">Start Game</button>
         <button type="button" data-action="settings">Settings</button>
         <button type="button" data-action="controls">Controls</button>
       </div>
@@ -125,6 +162,20 @@ export class GameMenu {
     this.updateFps(deltaSeconds);
   }
 
+  private showJobs(): void {
+    this.setMode("jobs");
+    this.titleValue.textContent = "Job Market";
+    this.body.innerHTML = `
+      <div class="job-list">
+        ${DELIVERY_JOBS.map((job) => jobCard(job)).join("")}
+      </div>
+      <div class="menu-actions compact">
+        <button type="button" data-action="back">Back</button>
+      </div>
+    `;
+    this.bindButtons();
+  }
+
   private showSettings(): void {
     this.lastModeBeforeSettings = this.mode === "settings" || this.mode === "controls" ? this.lastModeBeforeSettings : this.mode;
     this.setMode("settings");
@@ -137,12 +188,22 @@ export class GameMenu {
         ${toggleControl("engineSound", "Engine Sound", this.settings.engineSound)}
         ${toggleControl("showFps", "Show FPS", this.settings.showFps)}
         ${selectControl("uiScale", "UI Scale", this.settings.uiScale, ["small", "normal", "large"])}
+        <div class="settings-section-title">Gameplay</div>
+        ${rangeControl("cameraSensitivity", "Camera Sensitivity", Math.round(this.settings.cameraSensitivity * 100), 50, 150)}
+        ${rangeControl("cameraSmoothing", "Camera Smoothing", Math.round(this.settings.cameraSmoothing * 100), 50, 150)}
+        ${rangeControl("steeringSensitivity", "Steering Sensitivity", Math.round(this.settings.steeringSensitivity * 100), 50, 150)}
+        ${selectControl("transmissionMode", "Transmission Mode", this.settings.transmissionMode, ["automatic", "manual"])}
+        <div class="settings-section-title">Controls</div>
+        ${this.keybindRows()}
+        ${this.keybindConflictText()}
       </div>
       <div class="menu-actions compact">
+        <button type="button" data-action="restore-defaults">Restore Defaults</button>
         <button type="button" data-action="back">Back</button>
       </div>
     `;
     this.bindSettings();
+    this.bindKeybinds();
     this.bindButtons();
   }
 
@@ -152,12 +213,17 @@ export class GameMenu {
     this.titleValue.textContent = "Controls";
     this.body.innerHTML = `
       <div class="controls-list">
-        <div><span>W / S</span><strong>Gas / reverse</strong></div>
-        <div><span>A / D</span><strong>Steer</strong></div>
-        <div><span>E</span><strong>Action</strong></div>
-        <div><span>R</span><strong>Reset</strong></div>
-        <div><span>C</span><strong>Camera</strong></div>
-        <div><span>Esc</span><strong>Pause</strong></div>
+        ${controlHelpRow("accelerate", "Gas", this.inputManager)}
+        ${controlHelpRow("brake", "Brake / reverse", this.inputManager)}
+        ${controlHelpRow("steerLeft", "Steer left", this.inputManager)}
+        ${controlHelpRow("steerRight", "Steer right", this.inputManager)}
+        ${controlHelpRow("interact", "Action", this.inputManager)}
+        ${controlHelpRow("reset", "Reset", this.inputManager)}
+        ${controlHelpRow("camera", "Camera", this.inputManager)}
+        ${controlHelpRow("leftIndicator", "Left indicator", this.inputManager)}
+        ${controlHelpRow("hazardLights", "Hazard", this.inputManager)}
+        ${controlHelpRow("rightIndicator", "Right indicator", this.inputManager)}
+        ${controlHelpRow("pause", "Pause", this.inputManager)}
       </div>
       <div class="menu-actions compact">
         <button type="button" data-action="back">Back</button>
@@ -171,11 +237,11 @@ export class GameMenu {
     this.root.hidden = true;
   }
 
-  private startGame(): void {
+  private startGame(job: DeliveryJob): void {
     this.hasStarted = true;
     localStorage.setItem(hasStartedKey, "true");
     this.hide();
-    this.callbacks.onStart();
+    this.callbacks.onStart(job);
   }
 
   private bindButtons(): void {
@@ -183,8 +249,14 @@ export class GameMenu {
       button.addEventListener("click", () => {
         const action = button.dataset.action;
 
-        if (action === "start" || action === "continue") {
-          this.startGame();
+        if (action === "continue") {
+          this.hide();
+          this.callbacks.onResume();
+        } else if (action === "jobs") {
+          this.showJobs();
+        } else if (action === "start") {
+          const job = DELIVERY_JOBS.find((candidate) => candidate.id === button.dataset.jobId) ?? DELIVERY_JOBS[0];
+          this.startGame(job);
         } else if (action === "resume") {
           this.hide();
           this.callbacks.onResume();
@@ -198,6 +270,12 @@ export class GameMenu {
         } else if (action === "main-menu") {
           this.callbacks.onMainMenu();
           this.showMain();
+        } else if (action === "restore-defaults") {
+          this.settings = { ...defaultSettings };
+          saveSettings(this.settings);
+          this.inputManager.restoreDefaults();
+          this.callbacks.onSettingsChange(this.settings);
+          this.showSettings();
         } else if (action === "back") {
           this.lastModeBeforeSettings === "pause" ? this.showPause() : this.showMain();
         }
@@ -209,11 +287,14 @@ export class GameMenu {
     this.body.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-setting]").forEach((input) => {
       input.addEventListener("input", () => {
         const key = input.dataset.setting as keyof GameSettings;
-        const value = input instanceof HTMLInputElement && input.type === "checkbox"
+        let value: string | number | boolean = input instanceof HTMLInputElement && input.type === "checkbox"
           ? input.checked
           : input instanceof HTMLInputElement && input.type === "range"
             ? Number(input.value)
             : input.value;
+        if (key === "cameraSensitivity" || key === "cameraSmoothing" || key === "steeringSensitivity") {
+          value = Number(value) / 100;
+        }
 
         this.settings = { ...this.settings, [key]: value };
         saveSettings(this.settings);
@@ -222,9 +303,48 @@ export class GameMenu {
     });
   }
 
+  private bindKeybinds(): void {
+    this.body.querySelectorAll<HTMLButtonElement>("button[data-keybind-action]").forEach((button) => {
+      button.addEventListener("click", () => {
+        this.listeningForAction = button.dataset.keybindAction as InputAction;
+        button.textContent = "Press key...";
+      });
+    });
+  }
+
+  private keybindRows(): string {
+    const bindings = this.inputManager.getBindings();
+    const conflicts = this.inputManager.getConflicts();
+
+    return rebindableActions.map((action) => `
+      <div class="keybind-row" data-conflict="${Boolean(conflicts[action])}">
+        <span>${actionLabels[action]}</span>
+        <button type="button" data-keybind-action="${action}">
+          ${formatKeyCode(bindings[action])}
+        </button>
+      </div>
+    `).join("");
+  }
+
+  private keybindConflictText(): string {
+    if (!this.inputManager.hasConflicts()) {
+      return "";
+    }
+
+    return `<div class="settings-warning">Key conflict detected. Rebind one of the highlighted actions.</div>`;
+  }
+
   private connectKeyboard(): void {
     window.addEventListener("keydown", (event) => {
-      if (event.code !== "Escape") {
+      if (this.listeningForAction) {
+        event.preventDefault();
+        this.inputManager.setBinding(this.listeningForAction, event.code);
+        this.listeningForAction = null;
+        this.showSettings();
+        return;
+      }
+
+      if (!this.inputManager.isActionEvent("pause", event)) {
         return;
       }
 
@@ -290,6 +410,10 @@ function normalizeSettings(value: Partial<GameSettings>): GameSettings {
     showFps: typeof value.showFps === "boolean" ? value.showFps : defaultSettings.showFps,
     uiScale: isUiScale(value.uiScale) ? value.uiScale : defaultSettings.uiScale,
     cameraMode: isCameraMode(value.cameraMode) ? value.cameraMode : defaultSettings.cameraMode,
+    cameraSensitivity: clampNumber(value.cameraSensitivity, 0.5, 1.5, defaultSettings.cameraSensitivity),
+    cameraSmoothing: clampNumber(value.cameraSmoothing, 0.5, 1.5, defaultSettings.cameraSmoothing),
+    steeringSensitivity: clampNumber(value.steeringSensitivity, 0.5, 1.5, defaultSettings.steeringSensitivity),
+    transmissionMode: value.transmissionMode === "manual" ? "manual" : defaultSettings.transmissionMode,
   };
 }
 
@@ -302,7 +426,7 @@ function isUiScale(value: unknown): value is UiScale {
 }
 
 function isCameraMode(value: unknown): value is CameraMode {
-  return value === "chase" || value === "close" || value === "parking";
+  return value === "chase" || value === "close" || value === "parking" || value === "free";
 }
 
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -320,7 +444,7 @@ function selectControl(key: keyof GameSettings, label: string, value: string, op
     <label class="setting-row">
       <span>${label}</span>
       <select data-setting="${key}">
-        ${options.map((option) => `<option value="${option}" ${option === value ? "selected" : ""}>${capitalize(option)}</option>`).join("")}
+        ${options.map((option) => `<option value="${option}" ${option === value ? "selected" : ""}>${formatOption(option)}</option>`).join("")}
       </select>
     </label>
   `;
@@ -335,28 +459,58 @@ function toggleControl(key: keyof GameSettings, label: string, value: boolean): 
   `;
 }
 
-function rangeControl(key: keyof GameSettings, label: string, value: number): string {
+function rangeControl(key: keyof GameSettings, label: string, value: number, min = 0, max = 100): string {
   return `
     <label class="setting-row">
       <span>${label}</span>
-      <input type="range" min="0" max="100" step="1" value="${value}" data-setting="${key}" />
+      <input type="range" min="${min}" max="${max}" step="1" value="${value}" data-setting="${key}" />
     </label>
   `;
 }
 
+function controlHelpRow(action: InputAction, label: string, inputManager: InputManager): string {
+  return `<div><span>${formatKeyCode(inputManager.getBinding(action))}</span><strong>${label}</strong></div>`;
+}
+
 function getDeliveryDescription(gameState: GameState): string {
+  const job = gameState.mission.job;
+
   if (gameState.mission.phase === "pickup") {
-    return "Current job: leave the depot, reach trailer pickup, attach the cargo trailer.";
+    return `Current job: ${job.title}. Pickup ${job.cargo}. Pays EUR ${job.reward}.`;
   }
 
   if (gameState.mission.phase === "hauling") {
-    return "Current job: haul the trailer to the delivery bay and align with the parking frame.";
+    return `Hauling ${job.cargo}. Align with the delivery bay to earn EUR ${job.reward}.`;
   }
 
-  return "Delivery complete. Start a new job or review your result.";
+  return `${job.title} complete. Start a new job or review your result.`;
 }
 
-function capitalize(value: string): string {
+function jobCard(job: DeliveryJob): string {
+  return `
+    <button class="job-card" type="button" data-action="start" data-job-id="${job.id}">
+      <span>
+        <strong>${job.title}</strong>
+        <small>${job.cargo}</small>
+      </span>
+      <span>
+        <em>${job.distanceMeters} m</em>
+        <b>EUR ${job.reward}</b>
+      </span>
+      <i>${job.difficulty}</i>
+    </button>
+  `;
+}
+
+function formatOption(value: string): string {
+  if (value === "manual") {
+    return "Manual (Coming Soon)";
+  }
+
+  if (value === "automatic") {
+    return "Automatic";
+  }
+
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 

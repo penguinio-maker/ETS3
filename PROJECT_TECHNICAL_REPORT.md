@@ -82,6 +82,17 @@ If the truck is in the delivery zone but facing the wrong direction, the HUD pro
 - Added Camera Modes & Driving Feedback v1: `C` cycles chase/close/parking cameras, the selected camera mode is stored with settings, HUD shows the active mode, and front wheels visually steer with input.
 - Added Navigator v1: compact DOM route panel with depot/pickup/delivery nodes, truck marker, attached-trailer marker, target marker, route progress, distance, and next-step hint.
 - Added Core Feel v1: rebuilt truck/trailer primitives, added smoothed throttle/brake/steering, heavier acceleration and braking, speed-limited steering, trailer lag/reverse fold behavior, jackknife angle limiting, and speed/reverse-aware camera pullback.
+- Added Truck Visual Polish v1: rebuilt the tractor silhouette with more realistic European cab-over proportions, detailed wheel/rim assemblies, multiple axles, suspension bars, fuel tanks, ladder, mirrors, visor, exhaust, lights, license plate, mudflaps, and fifth-wheel detail.
+- Added Vehicle Animation Polish v1: wheel rotation, front-wheel steering, steering-wheel motion, subtle cab idle vibration, braking/acceleration pitch, cornering roll, attached-trailer sway, and brake-light intensity changes without changing gameplay physics.
+- Added Lighting & Materials Polish v1: warmer sun/sky balance, visible sun disc, softer shadow settings, deeper atmospheric fog, color-managed output, and tuned material roughness/metalness for road, yard, truck, and trailer surfaces.
+- Added Free Camera mode: `C` cycles into a mouse-driven orbit camera with wheel zoom, while truck controls and gameplay state remain unchanged.
+- Added Audio Polish v1: replaced the single looping engine oscillator with persistent idle, load, and road/wind layers, smoother pitch/gain ramps, quieter idle, stronger acceleration load, and a softer brake hiss.
+- Added Engine & Transmission v1: truck state now includes RPM, automatic gears, shift timing, gear-dependent torque, RPM drop on upshift/downshift, HUD gear/RPM display, and audio pitch driven by RPM.
+- Added Truck Weight / Handling v1: heavier acceleration, longer braking, smoother throttle/brake response, stronger high-speed steering fade, low-speed steering boost, smoother steering return, straight-line stabilization, and speed loss in hard turns.
+- Added Parking & Low Speed Control v1: near-delivery throttle/reverse limiting, parking-speed caps, stronger low-speed steering, clearer parking assist warning labels, more specific parking hints, and a smoother parking camera.
+- Added Gameplay Feedback HUD v1: compact status strip now includes fuel, clearer gear/RPM/cargo/trailer angle status, and a small contextual feedback chip for braking, shifting, action availability, and parking alignment issues.
+- Added Job System v2: main menu now opens a job market with five selectable delivery jobs, each with title, cargo, distance, reward, and difficulty while reusing the existing pickup/delivery route.
+- Removed the prototype Cockpit View from active camera modes and deleted temporary cabin-interior geometry until the truck has a higher-quality model suitable for an in-cab view.
 - Moved the start position to the depot yard at `(-10, 0, -12)` so the first view starts inside the logistics base instead of on the center road.
 - Updated the intro-camera start check to measure distance from the depot start position, preserving the depot establishing shot after the start-position move.
 - Kept the playable road clamp at `x = +/-34`; the simplified road/depot/pickup/delivery layout remains inside that range.
@@ -105,7 +116,7 @@ Audio starts only after the first user gesture (`pointerdown` or `keydown`) so b
 
 Tunable sound/feel parameters:
 
-- engine volume and pitch range in `src/audio/AudioEngine.ts`;
+- `AUDIO_TUNING` in `src/audio/AudioEngine.ts` for idle/load/wind volume, pitch range, smoothing, and brake hiss;
 - brake chirp duration/filter/gain in `AudioEngine.playBrake`;
 - attach clunk frequencies in `AudioEngine.playClunk`;
 - success note sequence in `AudioEngine.playSuccess`;

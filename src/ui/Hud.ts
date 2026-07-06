@@ -5,11 +5,17 @@ export class Hud {
   private readonly speedValue: HTMLElement;
   private readonly distanceValue: HTMLElement;
   private readonly gearValue: HTMLElement;
+  private readonly rpmValue: HTMLElement;
+  private readonly fuelValue: HTMLElement;
   private readonly objectiveValue: HTMLElement;
   private readonly cargoValue: HTMLElement;
   private readonly trailerAngleValue: HTMLElement;
   private readonly cameraValue: HTMLElement;
   private readonly messageValue: HTMLElement;
+  private readonly feedbackValue: HTMLElement;
+  private readonly leftIndicatorValue: HTMLElement;
+  private readonly hazardIndicatorValue: HTMLElement;
+  private readonly rightIndicatorValue: HTMLElement;
   private readonly navigatorTruck: HTMLElement;
   private readonly navigatorTrailer: HTMLElement;
   private readonly navigatorTarget: HTMLElement;
@@ -41,6 +47,14 @@ export class Hud {
           <div class="stat-value" data-gear>N</div>
         </div>
         <div class="stat">
+          <div class="stat-label">RPM</div>
+          <div class="stat-value" data-rpm>650</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Fuel</div>
+          <div class="stat-value" data-fuel>100%</div>
+        </div>
+        <div class="stat">
           <div class="stat-label">Target</div>
           <div class="stat-value" data-distance>0.0</div>
         </div>
@@ -57,6 +71,12 @@ export class Hud {
           <div class="stat-value" data-camera>Chase</div>
         </div>
       </div>
+      <div class="light-indicators">
+        <span data-light-left>&lt;</span>
+        <span data-light-hazard>hazard</span>
+        <span data-light-right>&gt;</span>
+      </div>
+      <div class="feedback-chip" data-feedback hidden>Ready</div>
       <div class="navigator">
         <div class="navigator-header">
           <span>Navigator</span>
@@ -67,14 +87,14 @@ export class Hud {
           <div class="navigator-progress" data-nav-progress></div>
           <div class="navigator-node navigator-node-depot">D</div>
           <div class="navigator-node navigator-node-pickup">P</div>
-          <div class="navigator-node navigator-node-delivery">✓</div>
+          <div class="navigator-node navigator-node-delivery">OK</div>
           <div class="navigator-marker navigator-target" data-nav-target></div>
           <div class="navigator-marker navigator-truck" data-nav-truck></div>
           <div class="navigator-marker navigator-trailer" data-nav-trailer></div>
         </div>
         <div class="navigator-step" data-nav-step>Leave depot</div>
       </div>
-      <div class="controls-hint" data-message>WASD or arrows. E interacts, R resets.</div>
+      <div class="controls-hint" data-message>WASD or arrows. E interacts, R resets. Z left, X hazard, V right.</div>
       <div class="parking-assist" data-assist>
         <div class="assist-title">Parking Assist</div>
         <div class="assist-row"><span>Distance</span><strong data-assist-distance>too far</strong></div>
@@ -100,12 +120,18 @@ export class Hud {
 
     this.speedValue = requireElement(hud, "[data-speed]");
     this.gearValue = requireElement(hud, "[data-gear]");
+    this.rpmValue = requireElement(hud, "[data-rpm]");
+    this.fuelValue = requireElement(hud, "[data-fuel]");
     this.distanceValue = requireElement(hud, "[data-distance]");
     this.objectiveValue = requireElement(hud, "[data-objective]");
     this.cargoValue = requireElement(hud, "[data-cargo]");
     this.trailerAngleValue = requireElement(hud, "[data-trailer-angle]");
     this.cameraValue = requireElement(hud, "[data-camera]");
     this.messageValue = requireElement(hud, "[data-message]");
+    this.feedbackValue = requireElement(hud, "[data-feedback]");
+    this.leftIndicatorValue = requireElement(hud, "[data-light-left]");
+    this.hazardIndicatorValue = requireElement(hud, "[data-light-hazard]");
+    this.rightIndicatorValue = requireElement(hud, "[data-light-right]");
     this.navigatorTruck = requireElement(hud, "[data-nav-truck]");
     this.navigatorTrailer = requireElement(hud, "[data-nav-trailer]");
     this.navigatorTarget = requireElement(hud, "[data-nav-target]");
@@ -128,7 +154,9 @@ export class Hud {
     const { truck, mission } = gameState;
 
     this.speedValue.textContent = Math.round(Math.abs(truck.speed) * 3.6).toString();
-    this.gearValue.textContent = truck.speed > 0.4 ? "D" : truck.speed < -0.4 ? "R" : "N";
+    this.gearValue.textContent = formatGear(truck.gear, truck.shifting);
+    this.rpmValue.textContent = Math.round(truck.rpm).toString();
+    this.fuelValue.textContent = "100%";
     this.distanceValue.textContent =
       mission.phase === "delivered" ? "Done" : `${Math.round(mission.distanceToTarget)} m`;
     this.objectiveValue.textContent = mission.objective;
@@ -138,13 +166,17 @@ export class Hud {
       : "--";
     this.cameraValue.textContent = formatCameraMode(cameraMode);
     this.messageValue.textContent = mission.canInteract
-      ? `${mission.message} E`
-      : `${mission.message} WASD drive, S brake, R reset.`;
+      ? mission.message
+      : `${mission.message} WASD drive, S brake, R reset. Z/X/V lights.`;
+    this.updateLightIndicators(gameState);
+    this.updateFeedback(gameState);
     this.assistPanel.toggleAttribute("hidden", !mission.parkingAssist.active || mission.phase === "delivered");
     this.assistDistanceValue.textContent =
-      mission.parkingAssist.distance === "ok" ? "OK" : mission.parkingAssist.distance === "warning" ? "close" : "too far";
-    this.assistSpeedValue.textContent = mission.parkingAssist.speed === "ok" ? "OK" : "slow down";
-    this.assistAngleValue.textContent = mission.parkingAssist.angle === "ok" ? "OK" : "align";
+      mission.parkingAssist.distance === "ok" ? "OK" : mission.parkingAssist.distance === "warning" ? "almost" : "too far";
+    this.assistSpeedValue.textContent =
+      mission.parkingAssist.speed === "ok" ? "OK" : mission.parkingAssist.speed === "warning" ? "creep" : "slow down";
+    this.assistAngleValue.textContent =
+      mission.parkingAssist.angle === "ok" ? "OK" : mission.parkingAssist.angle === "warning" ? "fine tune" : "align";
     this.assistPanel.dataset.ready = String(mission.parkingAssist.ready);
     this.updateNavigator(gameState);
     this.updateResult(gameState);
@@ -186,6 +218,26 @@ export class Hud {
     this.navigatorDistance.textContent =
       gameState.mission.phase === "delivered" ? "Done" : `${Math.round(gameState.mission.distanceToTarget)} m`;
   }
+
+  private updateFeedback(gameState: GameState): void {
+    const feedback = getFeedbackText(gameState);
+    this.feedbackValue.toggleAttribute("hidden", !feedback);
+
+    if (feedback) {
+      this.feedbackValue.textContent = feedback;
+      this.feedbackValue.dataset.tone = getFeedbackTone(gameState);
+    }
+  }
+
+  private updateLightIndicators(gameState: GameState): void {
+    const blinkOn = gameState.lights.indicatorBlinkOn;
+    const leftActive = gameState.lights.leftIndicator || gameState.lights.hazardLights;
+    const rightActive = gameState.lights.rightIndicator || gameState.lights.hazardLights;
+
+    this.leftIndicatorValue.dataset.active = String(leftActive && blinkOn);
+    this.rightIndicatorValue.dataset.active = String(rightActive && blinkOn);
+    this.hazardIndicatorValue.dataset.active = String(gameState.lights.hazardLights && blinkOn);
+  }
 }
 
 const routeStartZ = -12;
@@ -197,7 +249,11 @@ function worldZToRoutePercent(z: number): number {
 
 function getNavigatorStep(gameState: GameState): string {
   if (gameState.mission.phase === "pickup") {
-    return gameState.mission.canInteract ? "Stop and attach trailer" : "Continue to pickup";
+    if (gameState.mission.couplingAssist.inProgress) {
+      return "Coupling trailer";
+    }
+
+    return gameState.mission.canInteract ? "Couple trailer" : "Continue to pickup";
   }
 
   if (gameState.mission.phase === "hauling") {
@@ -208,7 +264,102 @@ function getNavigatorStep(gameState: GameState): string {
 }
 
 function formatCameraMode(mode: CameraMode): string {
-  return mode === "close" ? "Close" : mode === "parking" ? "Parking" : "Chase";
+  if (mode === "close") {
+    return "Close";
+  }
+
+  if (mode === "parking") {
+    return "Parking";
+  }
+
+  return mode === "free" ? "Free" : "Chase";
+}
+
+function formatGear(gear: number, shifting: boolean): string {
+  if (gear < 0) {
+    return "R";
+  }
+
+  if (gear === 0) {
+    return "N";
+  }
+
+  return shifting ? `D${gear}...` : `D${gear}`;
+}
+
+function getFeedbackText(gameState: GameState): string {
+  if (gameState.mission.canInteract) {
+    return gameState.mission.phase === "pickup" ? "Ready to couple" : "Ready to finish";
+  }
+
+  if (gameState.mission.couplingAssist.inProgress) {
+    return "Coupling trailer";
+  }
+
+  if (gameState.mission.couplingAssist.active) {
+    if (gameState.mission.couplingAssist.distance === "ok" && Math.abs(gameState.truck.speed) > 0.55) {
+      return "Stop to couple";
+    }
+
+    if (gameState.mission.couplingAssist.distance === "bad") {
+      return "Move closer";
+    }
+
+    if (gameState.mission.couplingAssist.angle !== "ok") {
+      return "Align hitch";
+    }
+  }
+
+  if (gameState.truck.shifting) {
+    return "Shifting";
+  }
+
+  if (gameState.truck.braking > 0.45 && Math.abs(gameState.truck.speed) > 1) {
+    return "Braking";
+  }
+
+  if (
+    gameState.mission.parkingAssist.active &&
+    gameState.truck.speed < -0.2 &&
+    gameState.trailer.attached
+  ) {
+    return gameState.trailer.angleToTruck > 34 ? "Straighten trailer" : "Small reverse inputs";
+  }
+
+  if (gameState.mission.parkingAssist.active && gameState.mission.parkingAssist.angle !== "ok") {
+    return gameState.mission.parkingAssist.angle === "warning" ? "Fine tune parking angle" : "Wrong parking angle";
+  }
+
+  if (gameState.mission.parkingAssist.active && gameState.mission.parkingAssist.distance !== "ok") {
+    return gameState.mission.parkingAssist.distance === "warning" ? "Almost in bay" : "Move into bay";
+  }
+
+  return "";
+}
+
+function getFeedbackTone(gameState: GameState): string {
+  if (gameState.mission.canInteract) {
+    return "good";
+  }
+
+  if (gameState.mission.couplingAssist.active && gameState.mission.couplingAssist.distance !== "bad") {
+    return gameState.mission.couplingAssist.angle === "ok" ? "good" : "warning";
+  }
+
+  if (gameState.mission.parkingAssist.active && gameState.mission.parkingAssist.angle === "bad") {
+    return "warning";
+  }
+
+  if (
+    gameState.mission.parkingAssist.active &&
+    gameState.truck.speed < -0.2 &&
+    gameState.trailer.attached &&
+    gameState.trailer.angleToTruck > 34
+  ) {
+    return "warning";
+  }
+
+  return "neutral";
 }
 
 function requireElement(root: HTMLElement, selector: string): HTMLElement {

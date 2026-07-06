@@ -1,4 +1,5 @@
 import { Clock } from "three";
+import { InputManager } from "./input/InputManager";
 import { KeyboardInput } from "./input/KeyboardInput";
 import { TruckSimulation } from "./simulation/TruckSimulation";
 import { AudioEngine } from "../audio/AudioEngine";
@@ -8,7 +9,8 @@ import { Hud } from "../ui/Hud";
 
 export class Game {
   private readonly clock = new Clock();
-  private readonly input = new KeyboardInput();
+  private readonly inputManager = new InputManager();
+  private readonly input = new KeyboardInput(this.inputManager);
   private readonly simulation = new TruckSimulation();
   private readonly audio = new AudioEngine();
   private readonly renderer: GameRenderer;
@@ -21,8 +23,9 @@ export class Game {
     this.hud = new Hud(root, () => {
       this.simulation.startNewDelivery();
     });
-    this.menu = new GameMenu(root, {
-      onStart: () => {
+    this.menu = new GameMenu(root, this.inputManager, {
+      onStart: (job) => {
+        this.simulation.startNewDelivery(job);
         this.isGameplayActive = true;
         this.input.setEnabled(true);
       },
@@ -82,8 +85,10 @@ export class Game {
   private applySettings(settings: GameSettings): void {
     this.renderer.setGraphicsQuality(settings.graphicsQuality);
     this.renderer.setCameraShakeEnabled(settings.cameraShake);
+    this.renderer.setCameraTuning(settings.cameraSensitivity, settings.cameraSmoothing);
     this.renderer.setCameraMode(settings.cameraMode);
     this.audio.setSettings(settings.soundVolume / 100, settings.engineSound);
     this.hud.setUiScale(settings.uiScale);
+    this.input.setSteeringSensitivity(settings.steeringSensitivity);
   }
 }
