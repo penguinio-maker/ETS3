@@ -70,18 +70,19 @@ export class AudioEngine {
     const attachedLoad = gameState.trailer.attached ? 0.12 : 0;
     const throttleLoad = Math.max(throttle - braking * 0.35, 0);
     const coasting = throttle < 0.08 && Math.abs(gameState.truck.speed) > 2;
+    const engineAudible = this.engineEnabled && gameState.truck.engineOn;
     const pitch =
       AUDIO_TUNING.minLoadPitch +
       rpm01 * (AUDIO_TUNING.maxLoadPitch - AUDIO_TUNING.minLoadPitch) +
       throttleLoad * AUDIO_TUNING.pitchThrottleBoost -
       attachedLoad * 18;
-    const idleGain = this.engineEnabled
+    const idleGain = engineAudible
       ? AUDIO_TUNING.idleVolume * (0.75 + (1 - speed01) * 0.25) * (1 - throttleLoad * 0.45)
       : 0;
-    const loadGain = this.engineEnabled
+    const loadGain = engineAudible
       ? AUDIO_TUNING.loadVolume * (throttleLoad * 0.95 + speed01 * 0.2 + attachedLoad) * (coasting ? 0.45 : 1)
       : 0;
-    const windGain = this.engineEnabled
+    const windGain = engineAudible
       ? AUDIO_TUNING.windVolume * Math.pow(speed01, 1.7) * (braking > 0.25 ? 0.72 : 1)
       : 0;
 
@@ -107,6 +108,22 @@ export class AudioEngine {
 
     if (gameState.events.deliveryCompleted) {
       this.playSuccess();
+    }
+
+    if (gameState.events.trailerImpact || gameState.events.collisionImpact) {
+      this.playImpact();
+    }
+
+    if (gameState.events.engineStarted) {
+      this.playEngineStart();
+    }
+
+    if (gameState.events.engineStopped) {
+      this.playEngineStop();
+    }
+
+    if (gameState.events.parkingBrakeToggled) {
+      this.playSwitchClick();
     }
   }
 
@@ -260,6 +277,112 @@ export class AudioEngine {
       oscillator.start(now + offset);
       oscillator.stop(now + offset + 0.12);
     }
+  }
+
+  private playImpact(): void {
+    const context = this.context;
+    const master = this.masterGain;
+
+    if (!context || !master) {
+      return;
+    }
+
+    const now = context.currentTime;
+    const noise = createNoiseBuffer(context, 0.16, true);
+    const source = context.createBufferSource();
+    const filter = context.createBiquadFilter();
+    const gain = context.createGain();
+    const thump = context.createOscillator();
+    const thumpGain = context.createGain();
+
+    source.buffer = noise;
+    filter.type = "lowpass";
+    filter.frequency.value = 380;
+    filter.Q.value = 0.8;
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+
+    thump.type = "triangle";
+    thump.frequency.value = 68;
+    thumpGain.gain.setValueAtTime(0.04, now);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    thump.connect(thumpGain);
+    thumpGain.connect(master);
+
+    source.start(now);
+    source.stop(now + 0.17);
+    thump.start(now);
+    thump.stop(now + 0.13);
+  }
+
+  private playEngineStart(): void {
+    const context = this.context;
+    const master = this.masterGain;
+
+    if (!context || !master) {
+      return;
+    }
+
+    const now = context.currentTime;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = "sawtooth";
+    oscillator.frequency.setValueAtTime(46, now);
+    oscillator.frequency.exponentialRampToValueAtTime(88, now + 0.28);
+    oscillator.frequency.exponentialRampToValueAtTime(62, now + 0.52);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.06, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.56);
+    oscillator.connect(gain);
+    gain.connect(master);
+    oscillator.start(now);
+    oscillator.stop(now + 0.58);
+  }
+
+  private playEngineStop(): void {
+    const context = this.context;
+    const master = this.masterGain;
+
+    if (!context || !master) {
+      return;
+    }
+
+    const now = context.currentTime;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = "triangle";
+    oscillator.frequency.setValueAtTime(70, now);
+    oscillator.frequency.exponentialRampToValueAtTime(34, now + 0.22);
+    gain.gain.setValueAtTime(0.045, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    oscillator.connect(gain);
+    gain.connect(master);
+    oscillator.start(now);
+    oscillator.stop(now + 0.25);
+  }
+
+  private playSwitchClick(): void {
+    const context = this.context;
+    const master = this.masterGain;
+
+    if (!context || !master) {
+      return;
+    }
+
+    const now = context.currentTime;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = "square";
+    oscillator.frequency.value = 620;
+    gain.gain.setValueAtTime(0.028, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+    oscillator.connect(gain);
+    gain.connect(master);
+    oscillator.start(now);
+    oscillator.stop(now + 0.05);
   }
 
   private playSuccess(): void {

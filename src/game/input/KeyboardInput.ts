@@ -10,6 +10,11 @@ export class KeyboardInput {
   private leftIndicatorQueued = false;
   private rightIndicatorQueued = false;
   private hazardLightsQueued = false;
+  private lightToggleQueued = false;
+  private weatherToggleQueued = false;
+  private engineToggleQueued = false;
+  private parkingBrakeQueued = false;
+  private repairQueued = false;
   private enabled = true;
   private steeringSensitivity = 1;
 
@@ -30,6 +35,11 @@ export class KeyboardInput {
       this.leftIndicatorQueued = false;
       this.rightIndicatorQueued = false;
       this.hazardLightsQueued = false;
+      this.lightToggleQueued = false;
+      this.weatherToggleQueued = false;
+      this.engineToggleQueued = false;
+      this.parkingBrakeQueued = false;
+      this.repairQueued = false;
       return {
         throttle: 0,
         brake: 0,
@@ -40,6 +50,11 @@ export class KeyboardInput {
         leftIndicator: false,
         rightIndicator: false,
         hazardLights: false,
+        lightToggle: false,
+        weatherToggle: false,
+        engineToggle: false,
+        parkingBrake: false,
+        repair: false,
       };
     }
 
@@ -58,6 +73,11 @@ export class KeyboardInput {
       leftIndicator: this.consumeLeftIndicator(),
       rightIndicator: this.consumeRightIndicator(),
       hazardLights: this.consumeHazardLights(),
+      lightToggle: this.consumeLightToggle(),
+      weatherToggle: this.consumeWeatherToggle(),
+      engineToggle: this.consumeEngineToggle(),
+      parkingBrake: this.consumeParkingBrake(),
+      repair: this.consumeRepair(),
     };
   }
 
@@ -72,6 +92,11 @@ export class KeyboardInput {
       this.leftIndicatorQueued = false;
       this.rightIndicatorQueued = false;
       this.hazardLightsQueued = false;
+      this.lightToggleQueued = false;
+      this.weatherToggleQueued = false;
+      this.engineToggleQueued = false;
+      this.parkingBrakeQueued = false;
+      this.repairQueued = false;
     }
   }
 
@@ -110,6 +135,26 @@ export class KeyboardInput {
 
     if (!event.repeat && this.inputManager.isActionEvent("hazardLights", event)) {
       this.hazardLightsQueued = true;
+    }
+
+    if (!event.repeat && this.inputManager.isActionEvent("lightToggle", event)) {
+      this.lightToggleQueued = true;
+    }
+
+    if (!event.repeat && this.inputManager.isActionEvent("weatherToggle", event)) {
+      this.weatherToggleQueued = true;
+    }
+
+    if (!event.repeat && this.inputManager.isActionEvent("engineToggle", event)) {
+      this.engineToggleQueued = true;
+    }
+
+    if (!event.repeat && this.inputManager.isActionEvent("parkingBrake", event)) {
+      this.parkingBrakeQueued = true;
+    }
+
+    if (!event.repeat && this.inputManager.isActionEvent("repair", event)) {
+      this.repairQueued = true;
     }
 
     activeKeys.add(event.code);
@@ -166,6 +211,36 @@ export class KeyboardInput {
   private consumeHazardLights(): boolean {
     const wasQueued = this.hazardLightsQueued;
     this.hazardLightsQueued = false;
+    return wasQueued;
+  }
+
+  private consumeLightToggle(): boolean {
+    const wasQueued = this.lightToggleQueued;
+    this.lightToggleQueued = false;
+    return wasQueued;
+  }
+
+  private consumeWeatherToggle(): boolean {
+    const wasQueued = this.weatherToggleQueued;
+    this.weatherToggleQueued = false;
+    return wasQueued;
+  }
+
+  private consumeEngineToggle(): boolean {
+    const wasQueued = this.engineToggleQueued;
+    this.engineToggleQueued = false;
+    return wasQueued;
+  }
+
+  private consumeParkingBrake(): boolean {
+    const wasQueued = this.parkingBrakeQueued;
+    this.parkingBrakeQueued = false;
+    return wasQueued;
+  }
+
+  private consumeRepair(): boolean {
+    const wasQueued = this.repairQueued;
+    this.repairQueued = false;
     return wasQueued;
   }
 }

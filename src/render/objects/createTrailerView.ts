@@ -5,6 +5,8 @@ export type TrailerView = Group & {
     spinningWheels?: Group[];
     suspensionWheels?: Group[];
     brakeLights?: Mesh[];
+    reverseLights?: Mesh[];
+    markerLights?: Mesh[];
     leftIndicatorLights?: Mesh[];
     rightIndicatorLights?: Mesh[];
     hitchMarker?: Mesh;
@@ -38,14 +40,19 @@ export function createTrailerView(): TrailerView {
   const spinningWheels: Group[] = [];
   const suspensionWheels: Group[] = [];
   const brakeLights: Mesh[] = [];
+  const reverseLights: Mesh[] = [];
+  const markerLights: Mesh[] = [];
   const leftIndicatorLights: Mesh[] = [];
   const rightIndicatorLights: Mesh[] = [];
   const hitchMarker = createHitchMarker();
 
-  trailer.add(box(3.05, 2.75, 10.4, materials.body, 0, 1.9, -0.95));
-  trailer.add(box(3.18, 0.18, 10.7, materials.trim, 0, 3.36, -0.95));
+  const body = box(3.05, 2.75, 10.4, materials.body, 0, 1.9, -0.95);
+  const roofTrim = box(3.18, 0.18, 10.7, materials.trim, 0, 3.36, -0.95);
+  const chassis = box(2.45, 0.34, 9.4, materials.chassis, 0, 0.72, -1.05);
+  trailer.add(body);
+  trailer.add(roofTrim);
   trailer.add(box(3.2, 0.16, 10.75, materials.trim, 0, 0.64, -0.95));
-  trailer.add(box(2.45, 0.34, 9.4, materials.chassis, 0, 0.72, -1.05));
+  trailer.add(chassis);
   trailer.add(box(1.95, 0.18, 1.85, materials.chassis, 0, 1.04, 4.92));
   trailer.add(box(0.42, 0.44, 0.42, materials.chassis, 0, 0.78, 5.36));
   trailer.add(box(0.95, 0.12, 0.95, materials.trim, 0, 1.15, 4.78));
@@ -65,6 +72,7 @@ export function createTrailerView(): TrailerView {
     const rightSideMarker = indicatorLight(1.58, 1.1, z, 0.18, 0.15, 0.08);
     rightIndicatorLights.push(leftSideMarker);
     leftIndicatorLights.push(rightSideMarker);
+    markerLights.push(leftSideMarker, rightSideMarker);
     trailer.add(leftSideMarker, rightSideMarker);
   }
 
@@ -72,10 +80,14 @@ export function createTrailerView(): TrailerView {
   const rightBrakeLight = rearLight(1.05, 1.05, -6.32);
   const leftRearIndicator = indicatorLight(-1.42, 1.05, -6.32, 0.24, 0.2, 0.08);
   const rightRearIndicator = indicatorLight(1.42, 1.05, -6.32, 0.24, 0.2, 0.08);
+  const leftReverseLight = reverseLight(-0.42, 1.05, -6.33);
+  const rightReverseLight = reverseLight(0.42, 1.05, -6.33);
   brakeLights.push(leftBrakeLight, rightBrakeLight);
+  reverseLights.push(leftReverseLight, rightReverseLight);
+  markerLights.push(leftBrakeLight, rightBrakeLight);
   rightIndicatorLights.push(leftRearIndicator);
   leftIndicatorLights.push(rightRearIndicator);
-  trailer.add(leftBrakeLight, rightBrakeLight, leftRearIndicator, rightRearIndicator);
+  trailer.add(leftBrakeLight, rightBrakeLight, leftRearIndicator, rightRearIndicator, leftReverseLight, rightReverseLight);
 
   for (const x of [-1.58, 1.58]) {
     for (const z of [-3.25, -4.15, -5.05]) {
@@ -89,16 +101,22 @@ export function createTrailerView(): TrailerView {
   trailer.userData.spinningWheels = spinningWheels;
   trailer.userData.suspensionWheels = suspensionWheels;
   trailer.userData.brakeLights = brakeLights;
+  trailer.userData.reverseLights = reverseLights;
+  trailer.userData.markerLights = markerLights;
   trailer.userData.leftIndicatorLights = leftIndicatorLights;
   trailer.userData.rightIndicatorLights = rightIndicatorLights;
   trailer.userData.hitchMarker = hitchMarker;
 
   trailer.traverse((object) => {
     if (object instanceof Mesh) {
-      object.castShadow = true;
-      object.receiveShadow = true;
+      object.castShadow = false;
+      object.receiveShadow = false;
     }
   });
+  for (const object of [body, roofTrim, chassis]) {
+    object.castShadow = true;
+    object.receiveShadow = true;
+  }
 
   return trailer;
 }
@@ -127,6 +145,16 @@ function indicatorLight(x: number, y: number, z: number, width: number, height: 
   const material = materials.amber.clone();
   material.emissiveIntensity = 0.18;
   return box(width, height, depth, material, x, y, z);
+}
+
+function reverseLight(x: number, y: number, z: number): Mesh {
+  const material = new MeshStandardMaterial({
+    color: "#eef3ff",
+    emissive: "#eef3ff",
+    emissiveIntensity: 0.08,
+    roughness: 0.25,
+  });
+  return box(0.24, 0.18, 0.08, material, x, y, z);
 }
 
 function createHitchMarker(): Mesh {

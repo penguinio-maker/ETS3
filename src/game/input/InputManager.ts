@@ -9,6 +9,11 @@ export const inputActions = [
   "leftIndicator",
   "rightIndicator",
   "hazardLights",
+  "lightToggle",
+  "weatherToggle",
+  "engineToggle",
+  "parkingBrake",
+  "repair",
   "pause",
 ] as const;
 
@@ -27,6 +32,11 @@ export const defaultKeyBindings: KeyBindings = {
   leftIndicator: "KeyZ",
   rightIndicator: "KeyV",
   hazardLights: "KeyX",
+  lightToggle: "KeyL",
+  weatherToggle: "F6",
+  engineToggle: "KeyI",
+  parkingBrake: "Space",
+  repair: "Shift+KeyR",
   pause: "Escape",
 };
 
@@ -54,15 +64,29 @@ export class InputManager {
   }
 
   public isPressed(action: InputAction, activeKeys: ReadonlySet<string>): boolean {
-    return activeKeys.has(this.bindings[action]);
+    const binding = this.bindings[action];
+
+    if (binding.startsWith("Shift+")) {
+      return activeKeys.has("ShiftLeft") || activeKeys.has("ShiftRight")
+        ? activeKeys.has(binding.slice("Shift+".length))
+        : false;
+    }
+
+    return activeKeys.has(binding);
   }
 
   public isActionEvent(action: InputAction, event: KeyboardEvent): boolean {
-    return event.code === this.bindings[action];
+    const binding = this.bindings[action];
+
+    if (binding.startsWith("Shift+")) {
+      return event.shiftKey && event.code === binding.slice("Shift+".length);
+    }
+
+    return !event.shiftKey && event.code === binding;
   }
 
   public isManagedKey(code: string): boolean {
-    return Object.values(this.bindings).includes(code);
+    return Object.values(this.bindings).some((binding) => normalizeBindingCode(binding) === code);
   }
 
   public getConflicts(): Partial<Record<InputAction, InputAction[]>> {
@@ -87,8 +111,16 @@ export class InputManager {
 }
 
 export function formatKeyCode(code: string): string {
+  if (code.startsWith("Shift+")) {
+    return `Shift+${formatKeyCode(code.slice("Shift+".length))}`;
+  }
+
   if (code === "Escape") {
     return "Esc";
+  }
+
+  if (code === "Space") {
+    return "Space";
   }
 
   if (code.startsWith("Key")) {
@@ -104,6 +136,10 @@ export function formatKeyCode(code: string): string {
   }
 
   return code.replace("Left", " Left").replace("Right", " Right");
+}
+
+function normalizeBindingCode(code: string): string {
+  return code.startsWith("Shift+") ? code.slice("Shift+".length) : code;
 }
 
 function loadBindings(): KeyBindings {

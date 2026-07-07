@@ -1,7 +1,7 @@
 import { DELIVERY_JOBS } from "../game/simulation/TruckSimulation";
 import { formatKeyCode, InputManager, type InputAction } from "../game/input/InputManager";
-import type { DeliveryJob, GameState } from "../game/simulation/types";
-import type { CameraMode, GraphicsQuality } from "../render/app/GameRenderer";
+import type { DeliveryJob, GameState, WeatherMode } from "../game/simulation/types";
+import type { CameraMode, GraphicsQuality, PerformanceStats } from "../render/app/GameRenderer";
 
 export type UiScale = "small" | "normal" | "large";
 
@@ -17,6 +17,10 @@ export type GameSettings = {
   cameraSmoothing: number;
   steeringSensitivity: number;
   transmissionMode: "automatic" | "manual";
+  timeSpeed: number;
+  timeOfDay: number;
+  autoHeadlights: boolean;
+  weatherMode: WeatherMode;
 };
 
 type MenuMode = "main" | "jobs" | "pause" | "settings" | "controls" | "hidden";
@@ -45,15 +49,24 @@ const defaultSettings: GameSettings = {
   cameraSmoothing: 1,
   steeringSensitivity: 1,
   transmissionMode: "automatic",
+  timeSpeed: 8,
+  timeOfDay: 8.25,
+  autoHeadlights: true,
+  weatherMode: "clear",
 };
 
 const rebindableActions: InputAction[] = [
   "leftIndicator",
   "rightIndicator",
   "hazardLights",
+  "lightToggle",
+  "weatherToggle",
   "camera",
   "reset",
   "interact",
+  "engineToggle",
+  "parkingBrake",
+  "repair",
   "pause",
 ];
 
@@ -68,6 +81,11 @@ const actionLabels: Record<InputAction, string> = {
   leftIndicator: "Left Indicator",
   rightIndicator: "Right Indicator",
   hazardLights: "Hazard Lights",
+  lightToggle: "Light Mode",
+  weatherToggle: "Weather Toggle",
+  engineToggle: "Engine Start/Stop",
+  parkingBrake: "Parking Brake",
+  repair: "Repair Vehicle",
   pause: "Pause",
 };
 
@@ -157,9 +175,9 @@ export class GameMenu {
     this.bindButtons();
   }
 
-  public update(gameState: GameState, deltaSeconds: number): void {
+  public update(gameState: GameState, deltaSeconds: number, performanceStats: PerformanceStats): void {
     this.deliveryText.textContent = getDeliveryDescription(gameState);
-    this.updateFps(deltaSeconds);
+    this.updateFps(deltaSeconds, performanceStats);
   }
 
   private showJobs(): void {
@@ -193,6 +211,10 @@ export class GameMenu {
         ${rangeControl("cameraSmoothing", "Camera Smoothing", Math.round(this.settings.cameraSmoothing * 100), 50, 150)}
         ${rangeControl("steeringSensitivity", "Steering Sensitivity", Math.round(this.settings.steeringSensitivity * 100), 50, 150)}
         ${selectControl("transmissionMode", "Transmission Mode", this.settings.transmissionMode, ["automatic", "manual"])}
+        ${rangeControl("timeSpeed", "Time Speed", this.settings.timeSpeed, 0, 30)}
+        ${rangeControl("timeOfDay", "Set Time", Math.round(this.settings.timeOfDay * 4), 0, 95)}
+        ${toggleControl("autoHeadlights", "Auto Headlights", this.settings.autoHeadlights)}
+        ${selectControl("weatherMode", "Weather", this.settings.weatherMode, ["clear", "fog", "rain"])}
         <div class="settings-section-title">Controls</div>
         ${this.keybindRows()}
         ${this.keybindConflictText()}
@@ -220,9 +242,13 @@ export class GameMenu {
         ${controlHelpRow("interact", "Action", this.inputManager)}
         ${controlHelpRow("reset", "Reset", this.inputManager)}
         ${controlHelpRow("camera", "Camera", this.inputManager)}
+        ${controlHelpRow("engineToggle", "Engine start / stop", this.inputManager)}
+        ${controlHelpRow("parkingBrake", "Parking brake", this.inputManager)}
         ${controlHelpRow("leftIndicator", "Left indicator", this.inputManager)}
         ${controlHelpRow("hazardLights", "Hazard", this.inputManager)}
         ${controlHelpRow("rightIndicator", "Right indicator", this.inputManager)}
+        ${controlHelpRow("lightToggle", "Lights", this.inputManager)}
+        ${controlHelpRow("weatherToggle", "Weather", this.inputManager)}
         ${controlHelpRow("pause", "Pause", this.inputManager)}
       </div>
       <div class="menu-actions compact">
@@ -294,6 +320,9 @@ export class GameMenu {
             : input.value;
         if (key === "cameraSensitivity" || key === "cameraSmoothing" || key === "steeringSensitivity") {
           value = Number(value) / 100;
+        }
+        if (key === "timeOfDay") {
+          value = Number(value) / 4;
         }
 
         this.settings = { ...this.settings, [key]: value };
@@ -369,7 +398,7 @@ export class GameMenu {
     this.callbacks.onModeChange(mode);
   }
 
-  private updateFps(deltaSeconds: number): void {
+  private updateFps(deltaSeconds: number, performanceStats: PerformanceStats): void {
     this.fpsCounter.toggleAttribute("hidden", !this.settings.showFps);
 
     if (!this.settings.showFps) {
@@ -380,7 +409,8 @@ export class GameMenu {
     this.fpsElapsed += deltaSeconds;
 
     if (this.fpsElapsed >= 0.5) {
-      this.fpsCounter.textContent = `FPS ${Math.round(this.frameCount / this.fpsElapsed)}`;
+      this.fpsCounter.textContent =
+        `FPS ${Math.round(this.frameCount / this.fpsElapsed)} | marks ${performanceStats.activeTireMarks} | particles ${performanceStats.activeParticles} | lights ${performanceStats.activeLights}`;
       this.frameCount = 0;
       this.fpsElapsed = 0;
     }
@@ -414,6 +444,10 @@ function normalizeSettings(value: Partial<GameSettings>): GameSettings {
     cameraSmoothing: clampNumber(value.cameraSmoothing, 0.5, 1.5, defaultSettings.cameraSmoothing),
     steeringSensitivity: clampNumber(value.steeringSensitivity, 0.5, 1.5, defaultSettings.steeringSensitivity),
     transmissionMode: value.transmissionMode === "manual" ? "manual" : defaultSettings.transmissionMode,
+    timeSpeed: clampNumber(value.timeSpeed, 0, 30, defaultSettings.timeSpeed),
+    timeOfDay: clampNumber(value.timeOfDay, 0, 23.75, defaultSettings.timeOfDay),
+    autoHeadlights: typeof value.autoHeadlights === "boolean" ? value.autoHeadlights : defaultSettings.autoHeadlights,
+    weatherMode: isWeatherMode(value.weatherMode) ? value.weatherMode : defaultSettings.weatherMode,
   };
 }
 
@@ -427,6 +461,10 @@ function isUiScale(value: unknown): value is UiScale {
 
 function isCameraMode(value: unknown): value is CameraMode {
   return value === "chase" || value === "close" || value === "parking" || value === "free";
+}
+
+function isWeatherMode(value: unknown): value is WeatherMode {
+  return value === "clear" || value === "fog" || value === "rain";
 }
 
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {

@@ -15,6 +15,9 @@ export type TruckView = Group & {
     rearSuspensionWheels?: Group[];
     cabGroup?: Group;
     brakeLights?: Mesh[];
+    reverseLights?: Mesh[];
+    headlights?: Mesh[];
+    markerLights?: Mesh[];
     leftIndicatorLights?: Mesh[];
     rightIndicatorLights?: Mesh[];
   };
@@ -68,6 +71,9 @@ export function createTruckView(): TruckView {
   const frontSuspensionWheels: Group[] = [];
   const rearSuspensionWheels: Group[] = [];
   const brakeLights: Mesh[] = [];
+  const reverseLights: Mesh[] = [];
+  const headlights: Mesh[] = [];
+  const markerLights: Mesh[] = [];
   const leftIndicatorLights: Mesh[] = [];
   const rightIndicatorLights: Mesh[] = [];
 
@@ -121,15 +127,16 @@ export function createTruckView(): TruckView {
   cabGroup.add(createCabSideDetails(1, leftIndicatorLights));
   cabGroup.add(createFrontStepCluster(-1));
   cabGroup.add(createFrontStepCluster(1));
-  cabGroup.add(createFrontLightCluster(-1, rightIndicatorLights));
-  cabGroup.add(createFrontLightCluster(1, leftIndicatorLights));
-  const leftTopMarker = indicatorLight(-1.08, 2.62, 3.42, 0.14, 0.1, 0.06);
-  const rightTopMarker = indicatorLight(1.08, 2.62, 3.42, 0.14, 0.1, 0.06);
+  cabGroup.add(createFrontLightCluster(-1, rightIndicatorLights, headlights));
+  cabGroup.add(createFrontLightCluster(1, leftIndicatorLights, headlights));
+  const leftTopMarker = markerLight(-1.08, 2.62, 3.42, 0.14, 0.1, 0.06);
+  const rightTopMarker = markerLight(1.08, 2.62, 3.42, 0.14, 0.1, 0.06);
   rightIndicatorLights.push(leftTopMarker);
   leftIndicatorLights.push(rightTopMarker);
+  markerLights.push(leftTopMarker, rightTopMarker);
   cabGroup.add(leftTopMarker, rightTopMarker);
-  truck.add(createRearLightCluster(-1, rightIndicatorLights, brakeLights));
-  truck.add(createRearLightCluster(1, leftIndicatorLights, brakeLights));
+  truck.add(createRearLightCluster(-1, rightIndicatorLights, brakeLights, reverseLights, markerLights));
+  truck.add(createRearLightCluster(1, leftIndicatorLights, brakeLights, reverseLights, markerLights));
   cabGroup.add(createSideMirror(-1));
   cabGroup.add(createSideMirror(1));
   truck.add(createFuelTank(-1.38, -0.78));
@@ -169,15 +176,31 @@ export function createTruckView(): TruckView {
   truck.userData.rearSuspensionWheels = rearSuspensionWheels;
   truck.userData.cabGroup = cabGroup;
   truck.userData.brakeLights = brakeLights;
+  truck.userData.reverseLights = reverseLights;
+  truck.userData.headlights = headlights;
+  truck.userData.markerLights = markerLights;
   truck.userData.leftIndicatorLights = leftIndicatorLights;
   truck.userData.rightIndicatorLights = rightIndicatorLights;
 
   truck.traverse((object) => {
     if (object instanceof Mesh) {
-      object.castShadow = true;
-      object.receiveShadow = true;
+      object.castShadow = false;
+      object.receiveShadow = false;
     }
   });
+  for (const object of [
+    cab,
+    sleeper,
+    lowerFront,
+    roofCap,
+    chassis,
+    rearFrame,
+    bumper,
+    fifthWheel,
+  ]) {
+    object.castShadow = true;
+    object.receiveShadow = true;
+  }
 
   return truck;
 }
@@ -187,11 +210,11 @@ function createWheel(x: number, z: number, steerable: boolean): Group {
   wheel.position.set(x, 0.48, z);
   const spinGroup = new Group();
 
-  const tire = new Mesh(new CylinderGeometry(0.5, 0.5, 0.44, 28), materials.tire);
+  const tire = new Mesh(new CylinderGeometry(0.5, 0.5, 0.44, 20), materials.tire);
   tire.rotation.z = Math.PI / 2;
-  const rim = new Mesh(new CylinderGeometry(0.28, 0.28, 0.48, 24), materials.rim);
+  const rim = new Mesh(new CylinderGeometry(0.28, 0.28, 0.48, 16), materials.rim);
   rim.rotation.z = Math.PI / 2;
-  const innerRim = new Mesh(new CylinderGeometry(0.18, 0.18, 0.5, 24), materials.rimDark);
+  const innerRim = new Mesh(new CylinderGeometry(0.18, 0.18, 0.5, 16), materials.rimDark);
   innerRim.rotation.z = Math.PI / 2;
   const hub = new Mesh(new CylinderGeometry(0.09, 0.09, 0.53, 16), materials.metal);
   hub.rotation.z = Math.PI / 2;
@@ -228,34 +251,45 @@ function rearLight(x: number, y: number, z: number, width = 0.26, height = 0.16,
   return box(width, height, depth, material, x, y, z);
 }
 
-function createRearLightCluster(side: -1 | 1, indicatorLights: Mesh[], brakeLights: Mesh[]): Group {
+function createRearLightCluster(
+  side: -1 | 1,
+  indicatorLights: Mesh[],
+  brakeLights: Mesh[],
+  reverseLights: Mesh[],
+  markerLights: Mesh[],
+): Group {
   const cluster = new Group();
   const x = side * 1.08;
   const housing = box(0.7, 0.48, 0.1, materials.plastic, x, 0.82, -4.27);
   const backing = box(0.6, 0.34, 0.11, materials.grille, x, 0.82, -4.34);
   const brake = rearLight(x - side * 0.18, 0.82, -4.41, 0.27, 0.25, 0.08);
   const indicator = indicatorLight(x + side * 0.03, 0.82, -4.42, 0.17, 0.25, 0.08);
-  const reverseLight = box(0.13, 0.25, 0.08, materials.light, x + side * 0.22, 0.82, -4.42);
+  const reverseLight = reverseLightMesh(x + side * 0.22, 0.82, -4.42, 0.13, 0.25, 0.08);
   const topTrim = box(0.62, 0.04, 0.11, materials.metal, x, 1.04, -4.34);
   const bottomTrim = box(0.62, 0.04, 0.11, materials.metal, x, 0.6, -4.34);
 
   brakeLights.push(brake);
+  reverseLights.push(reverseLight);
+  markerLights.push(brake);
   indicatorLights.push(indicator);
   cluster.add(housing, backing, brake, indicator, reverseLight, topTrim, bottomTrim);
 
   return cluster;
 }
 
-function createFrontLightCluster(side: -1 | 1, indicatorLights: Mesh[]): Group {
+function createFrontLightCluster(side: -1 | 1, indicatorLights: Mesh[], headlights: Mesh[]): Group {
   const cluster = new Group();
   const x = side * 0.88;
   const indicator = indicatorLight(x + side * 0.22, 0.88, 4.43, 0.18, 0.13, 0.085);
+  const mainHeadlight = headlight(x - side * 0.14, 0.89, 4.42, 0.3, 0.16, 0.08);
+  const fogLight = headlight(x - side * 0.08, 0.48, 4.44, 0.24, 0.1, 0.08);
 
   cluster.add(box(0.72, 0.32, 0.06, materials.plastic, x, 0.84, 4.37));
-  cluster.add(box(0.3, 0.16, 0.08, materials.light, x - side * 0.14, 0.89, 4.42));
+  cluster.add(mainHeadlight);
   cluster.add(indicator);
-  cluster.add(box(0.24, 0.1, 0.08, materials.light, x - side * 0.08, 0.48, 4.44));
+  cluster.add(fogLight);
   indicatorLights.push(indicator);
+  headlights.push(mainHeadlight, fogLight);
 
   return cluster;
 }
@@ -320,6 +354,26 @@ function createCabSideDetails(side: -1 | 1, indicatorLights: Mesh[]): Group {
 function indicatorLight(x: number, y: number, z: number, width: number, height: number, depth: number): Mesh {
   const material = materials.orangeLight.clone();
   material.emissiveIntensity = 0.18;
+  return box(width, height, depth, material, x, y, z);
+}
+
+function markerLight(x: number, y: number, z: number, width: number, height: number, depth: number): Mesh {
+  const material = materials.orangeLight.clone();
+  material.emissiveIntensity = 0.24;
+  return box(width, height, depth, material, x, y, z);
+}
+
+function headlight(x: number, y: number, z: number, width: number, height: number, depth: number): Mesh {
+  const material = materials.light.clone();
+  material.emissive.set("#fff1c9");
+  material.emissiveIntensity = 0.16;
+  return box(width, height, depth, material, x, y, z);
+}
+
+function reverseLightMesh(x: number, y: number, z: number, width: number, height: number, depth: number): Mesh {
+  const material = materials.light.clone();
+  material.emissive.set("#f3f7ff");
+  material.emissiveIntensity = 0.08;
   return box(width, height, depth, material, x, y, z);
 }
 

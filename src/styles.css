@@ -49,7 +49,7 @@ canvas {
   left: 24px;
   bottom: 22px;
   display: grid;
-  grid-template-columns: repeat(8, minmax(62px, auto));
+  grid-template-columns: repeat(12, minmax(58px, auto));
   gap: 8px;
   padding: 10px;
   border: 1px solid rgb(255 255 255 / 14%);
@@ -135,6 +135,41 @@ canvas {
 .feedback-chip[data-tone="warning"] {
   color: #e0b44b;
   border-color: rgb(224 180 75 / 28%);
+}
+
+.damage-panel {
+  position: absolute;
+  left: 24px;
+  bottom: 86px;
+  width: 172px;
+  padding: 9px 10px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 8px;
+  background: rgb(13 18 21 / 64%);
+  color: rgb(244 240 232 / 78%);
+  backdrop-filter: blur(8px);
+}
+
+.damage-title {
+  margin-bottom: 6px;
+  color: #fff8ec;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.damage-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.damage-row strong {
+  color: #fff8ec;
+  font-weight: 800;
 }
 
 .objective-chip {
@@ -686,6 +721,37 @@ canvas {
   pointer-events: none;
 }
 
+.dev-debug-overlay {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  z-index: 13;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 14px;
+  min-width: 230px;
+  padding: 10px 12px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 8px;
+  background: rgb(10 14 16 / 78%);
+  color: rgb(236 241 237 / 84%);
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.dev-debug-overlay[hidden] {
+  display: none;
+}
+
+.dev-debug-overlay strong {
+  color: #fff8ec;
+  text-align: right;
+}
+
 @media (max-width: 1180px) {
   .status-strip {
     grid-template-columns: repeat(4, minmax(62px, 1fr));
@@ -697,6 +763,10 @@ canvas {
 
   .feedback-chip {
     bottom: 168px;
+  }
+
+  .damage-panel {
+    bottom: 212px;
   }
 }
 
@@ -720,6 +790,11 @@ canvas {
   .feedback-chip {
     left: 12px;
     bottom: 170px;
+  }
+
+  .damage-panel {
+    left: 12px;
+    bottom: 218px;
   }
 
   .light-indicators {

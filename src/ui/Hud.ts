@@ -7,12 +7,21 @@ export class Hud {
   private readonly gearValue: HTMLElement;
   private readonly rpmValue: HTMLElement;
   private readonly fuelValue: HTMLElement;
+  private readonly engineStatusValue: HTMLElement;
+  private readonly parkingBrakeValue: HTMLElement;
+  private readonly timeValue: HTMLElement;
+  private readonly lightsValue: HTMLElement;
+  private readonly weatherValue: HTMLElement;
   private readonly objectiveValue: HTMLElement;
   private readonly cargoValue: HTMLElement;
   private readonly trailerAngleValue: HTMLElement;
   private readonly cameraValue: HTMLElement;
   private readonly messageValue: HTMLElement;
   private readonly feedbackValue: HTMLElement;
+  private readonly damageEngineValue: HTMLElement;
+  private readonly damageSteeringValue: HTMLElement;
+  private readonly damageLightsValue: HTMLElement;
+  private readonly damageTrailerValue: HTMLElement;
   private readonly leftIndicatorValue: HTMLElement;
   private readonly hazardIndicatorValue: HTMLElement;
   private readonly rightIndicatorValue: HTMLElement;
@@ -51,8 +60,28 @@ export class Hud {
           <div class="stat-value" data-rpm>650</div>
         </div>
         <div class="stat">
-          <div class="stat-label">Fuel</div>
+          <div class="stat-label">Damage</div>
           <div class="stat-value" data-fuel>100%</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Engine</div>
+          <div class="stat-value" data-engine-status>OFF</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Brake</div>
+          <div class="stat-value" data-parking-brake>ON</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Time</div>
+          <div class="stat-value" data-time>08:15</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Lights</div>
+          <div class="stat-value" data-lights>Auto</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Weather</div>
+          <div class="stat-value" data-weather>Clear</div>
         </div>
         <div class="stat">
           <div class="stat-label">Target</div>
@@ -73,10 +102,21 @@ export class Hud {
       </div>
       <div class="light-indicators">
         <span data-light-left>&lt;</span>
+        <span data-light-parking>P</span>
+        <span data-light-low>Low</span>
+        <span data-light-high>High</span>
+        <span data-light-auto>Auto</span>
         <span data-light-hazard>hazard</span>
         <span data-light-right>&gt;</span>
       </div>
       <div class="feedback-chip" data-feedback hidden>Ready</div>
+      <div class="damage-panel">
+        <div class="damage-title">Truck</div>
+        <div class="damage-row"><span>Engine</span><strong data-damage-engine>100%</strong></div>
+        <div class="damage-row"><span>Steering</span><strong data-damage-steering>100%</strong></div>
+        <div class="damage-row"><span>Lights</span><strong data-damage-lights>OK</strong></div>
+        <div class="damage-row"><span>Trailer</span><strong data-damage-trailer>100%</strong></div>
+      </div>
       <div class="navigator">
         <div class="navigator-header">
           <span>Navigator</span>
@@ -122,6 +162,11 @@ export class Hud {
     this.gearValue = requireElement(hud, "[data-gear]");
     this.rpmValue = requireElement(hud, "[data-rpm]");
     this.fuelValue = requireElement(hud, "[data-fuel]");
+    this.engineStatusValue = requireElement(hud, "[data-engine-status]");
+    this.parkingBrakeValue = requireElement(hud, "[data-parking-brake]");
+    this.timeValue = requireElement(hud, "[data-time]");
+    this.lightsValue = requireElement(hud, "[data-lights]");
+    this.weatherValue = requireElement(hud, "[data-weather]");
     this.distanceValue = requireElement(hud, "[data-distance]");
     this.objectiveValue = requireElement(hud, "[data-objective]");
     this.cargoValue = requireElement(hud, "[data-cargo]");
@@ -129,6 +174,10 @@ export class Hud {
     this.cameraValue = requireElement(hud, "[data-camera]");
     this.messageValue = requireElement(hud, "[data-message]");
     this.feedbackValue = requireElement(hud, "[data-feedback]");
+    this.damageEngineValue = requireElement(hud, "[data-damage-engine]");
+    this.damageSteeringValue = requireElement(hud, "[data-damage-steering]");
+    this.damageLightsValue = requireElement(hud, "[data-damage-lights]");
+    this.damageTrailerValue = requireElement(hud, "[data-damage-trailer]");
     this.leftIndicatorValue = requireElement(hud, "[data-light-left]");
     this.hazardIndicatorValue = requireElement(hud, "[data-light-hazard]");
     this.rightIndicatorValue = requireElement(hud, "[data-light-right]");
@@ -156,7 +205,12 @@ export class Hud {
     this.speedValue.textContent = Math.round(Math.abs(truck.speed) * 3.6).toString();
     this.gearValue.textContent = formatGear(truck.gear, truck.shifting);
     this.rpmValue.textContent = Math.round(truck.rpm).toString();
-    this.fuelValue.textContent = "100%";
+    this.fuelValue.textContent = `${Math.round(Math.max(0, 100 - truck.damage))}%`;
+    this.engineStatusValue.textContent = formatEngineStatus(truck.engineOn, truck.engineStarting);
+    this.parkingBrakeValue.textContent = truck.parkingBrakeOn ? "ON" : "OFF";
+    this.timeValue.textContent = formatGameClock(gameState.gameTime);
+    this.lightsValue.textContent = formatLights(gameState);
+    this.weatherValue.textContent = formatWeather(gameState.weather.weatherMode);
     this.distanceValue.textContent =
       mission.phase === "delivered" ? "Done" : `${Math.round(mission.distanceToTarget)} m`;
     this.objectiveValue.textContent = mission.objective;
@@ -167,8 +221,9 @@ export class Hud {
     this.cameraValue.textContent = formatCameraMode(cameraMode);
     this.messageValue.textContent = mission.canInteract
       ? mission.message
-      : `${mission.message} WASD drive, S brake, R reset. Z/X/V lights.`;
+      : `${mission.message} I engine, Space parking brake, WASD drive, R reset.`;
     this.updateLightIndicators(gameState);
+    this.updateDamagePanel(gameState);
     this.updateFeedback(gameState);
     this.assistPanel.toggleAttribute("hidden", !mission.parkingAssist.active || mission.phase === "delivered");
     this.assistDistanceValue.textContent =
@@ -198,6 +253,20 @@ export class Hud {
     this.resultDistanceValue.textContent = `${Math.round(result.distanceMeters)} m`;
     this.resultRewardValue.textContent = formatCurrency(result.reward);
     this.resultBalanceValue.textContent = formatCurrency(result.balance);
+  }
+
+  private updateDamagePanel(gameState: GameState): void {
+    const { damageState } = gameState.truck;
+    const brokenLights = Object.values(gameState.lights.brokenLights).filter(Boolean).length;
+
+    this.damageEngineValue.textContent = `${Math.round(100 - damageState.engineDamage)}%`;
+    this.damageSteeringValue.textContent = `${Math.round(100 - damageState.steeringDamage)}%`;
+    this.damageLightsValue.textContent = brokenLights > 0
+      ? `${brokenLights} broken`
+      : damageState.lightingDamage > 1
+        ? `${Math.round(100 - damageState.lightingDamage)}%`
+        : "OK";
+    this.damageTrailerValue.textContent = `${Math.round(100 - gameState.trailer.damageState.trailerDamage)}%`;
   }
 
   private updateNavigator(gameState: GameState): void {
@@ -237,6 +306,10 @@ export class Hud {
     this.leftIndicatorValue.dataset.active = String(leftActive && blinkOn);
     this.rightIndicatorValue.dataset.active = String(rightActive && blinkOn);
     this.hazardIndicatorValue.dataset.active = String(gameState.lights.hazardLights && blinkOn);
+    setLightIndicator(this.leftIndicatorValue.parentElement, "parking", gameState.lights.resolvedHeadlightMode === "parking");
+    setLightIndicator(this.leftIndicatorValue.parentElement, "low", gameState.lights.resolvedHeadlightMode === "low");
+    setLightIndicator(this.leftIndicatorValue.parentElement, "high", gameState.lights.resolvedHeadlightMode === "high");
+    setLightIndicator(this.leftIndicatorValue.parentElement, "auto", gameState.lights.autoHeadlights);
   }
 }
 
@@ -275,6 +348,30 @@ function formatCameraMode(mode: CameraMode): string {
   return mode === "free" ? "Free" : "Chase";
 }
 
+function formatGameClock(hour: number): string {
+  const totalMinutes = Math.round(hour * 60) % (24 * 60);
+  const hours = Math.floor(totalMinutes / 60).toString().padStart(2, "0");
+  const minutes = (totalMinutes % 60).toString().padStart(2, "0");
+  return `${hours}:${minutes}`;
+}
+
+function formatLights(gameState: GameState): string {
+  const mode = gameState.lights.resolvedHeadlightMode;
+  const label = mode === "off" ? "Off" : mode === "parking" ? "Park" : mode === "low" ? "Low" : "High";
+  return gameState.lights.autoHeadlights ? `Auto ${label}` : label;
+}
+
+function formatWeather(mode: GameState["weather"]["weatherMode"]): string {
+  return mode.charAt(0).toUpperCase() + mode.slice(1);
+}
+
+function setLightIndicator(parent: HTMLElement | null, name: string, active: boolean): void {
+  const element = parent?.querySelector<HTMLElement>(`[data-light-${name}]`);
+  if (element) {
+    element.dataset.active = String(active);
+  }
+}
+
 function formatGear(gear: number, shifting: boolean): string {
   if (gear < 0) {
     return "R";
@@ -287,9 +384,45 @@ function formatGear(gear: number, shifting: boolean): string {
   return shifting ? `D${gear}...` : `D${gear}`;
 }
 
+function formatEngineStatus(engineOn: boolean, engineStarting: boolean): string {
+  if (engineStarting) {
+    return "Starting";
+  }
+
+  return engineOn ? "ON" : "OFF";
+}
+
 function getFeedbackText(gameState: GameState): string {
+  if (gameState.truck.engineStarting) {
+    return "Starting engine...";
+  }
+
+  if (gameState.truck.driveBlockReason === "engine") {
+    return "Engine is off";
+  }
+
+  if (gameState.truck.driveBlockReason === "parkingBrake") {
+    return "Parking brake is on";
+  }
+
+  if (!gameState.truck.engineOn && gameState.truck.parkingBrakeOn) {
+    return "Start engine and release parking brake";
+  }
+
+  if (gameState.events.parkingBrakeToggled) {
+    return gameState.truck.parkingBrakeOn ? "Parking brake set" : "Parking brake released";
+  }
+
+  if (gameState.events.repaired) {
+    return "Vehicle repaired";
+  }
+
   if (gameState.mission.canInteract) {
     return gameState.mission.phase === "pickup" ? "Ready to couple" : "Ready to finish";
+  }
+
+  if (gameState.events.trailerImpact || gameState.events.collisionImpact) {
+    return "Impact";
   }
 
   if (gameState.mission.couplingAssist.inProgress) {
@@ -338,8 +471,24 @@ function getFeedbackText(gameState: GameState): string {
 }
 
 function getFeedbackTone(gameState: GameState): string {
+  if (gameState.truck.engineStarting || gameState.events.parkingBrakeToggled) {
+    return "warning";
+  }
+
+  if (gameState.events.repaired) {
+    return "good";
+  }
+
+  if (!gameState.truck.engineOn || gameState.truck.parkingBrakeOn) {
+    return "warning";
+  }
+
   if (gameState.mission.canInteract) {
     return "good";
+  }
+
+  if (gameState.events.trailerImpact || gameState.events.collisionImpact) {
+    return "warning";
   }
 
   if (gameState.mission.couplingAssist.active && gameState.mission.couplingAssist.distance !== "bad") {

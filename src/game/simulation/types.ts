@@ -10,6 +10,31 @@ export type InputState = {
   leftIndicator: boolean;
   rightIndicator: boolean;
   hazardLights: boolean;
+  lightToggle: boolean;
+  weatherToggle: boolean;
+  engineToggle: boolean;
+  parkingBrake: boolean;
+  repair: boolean;
+};
+
+export type TruckDamageState = {
+  chassisDamage: number;
+  engineDamage: number;
+  steeringDamage: number;
+  lightingDamage: number;
+};
+
+export type TrailerDamageState = {
+  trailerDamage: number;
+};
+
+export type BrokenLightsState = {
+  frontLeft: boolean;
+  frontRight: boolean;
+  rearLeft: boolean;
+  rearRight: boolean;
+  trailerRearLeft: boolean;
+  trailerRearRight: boolean;
 };
 
 export type TruckState = {
@@ -23,6 +48,13 @@ export type TruckState = {
   gear: number;
   rpm: number;
   shifting: boolean;
+  damage: number;
+  engineOn: boolean;
+  engineStarting: boolean;
+  engineStartTimer: number;
+  parkingBrakeOn: boolean;
+  driveBlockReason: "none" | "engine" | "parkingBrake";
+  damageState: TruckDamageState;
 };
 
 export type TrailerState = {
@@ -31,6 +63,7 @@ export type TrailerState = {
   attached: boolean;
   angleToTruck: number;
   signedAngleToTruck: number;
+  damageState: TrailerDamageState;
 };
 
 export type MissionPhase = "pickup" | "hauling" | "delivered";
@@ -88,6 +121,12 @@ export type GameEvents = {
   trailerAttached: boolean;
   deliveryCompleted: boolean;
   hardBrake: boolean;
+  trailerImpact: boolean;
+  engineStarted: boolean;
+  engineStopped: boolean;
+  parkingBrakeToggled: boolean;
+  repaired: boolean;
+  collisionImpact: boolean;
 };
 
 export type LightsState = {
@@ -97,6 +136,24 @@ export type LightsState = {
   indicatorTimer: number;
   indicatorBlinkOn: boolean;
   brakeLights: boolean;
+  reverseLights: boolean;
+  headlights: boolean;
+  headlightMode: HeadlightMode;
+  resolvedHeadlightMode: ResolvedHeadlightMode;
+  autoHeadlights: boolean;
+  brokenLights: BrokenLightsState;
+};
+
+export type HeadlightMode = "off" | "parking" | "low" | "high";
+export type ResolvedHeadlightMode = HeadlightMode;
+
+export type WeatherMode = "clear" | "fog" | "rain";
+
+export type WeatherState = {
+  weatherMode: WeatherMode;
+  rainIntensity: number;
+  fogIntensity: number;
+  wetness: number;
 };
 
 export type GameState = {
@@ -105,4 +162,6 @@ export type GameState = {
   mission: MissionState;
   events: GameEvents;
   lights: LightsState;
+  weather: WeatherState;
+  gameTime: number;
 };

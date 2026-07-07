@@ -2,165 +2,232 @@
 
 ## Current State
 
-The project is a lightweight browser truck-driving MVP built with Vite, TypeScript, Three.js, HTML, and CSS. It intentionally avoids React, game engines, physics engines, and extra gameplay libraries.
+ETS3 is a lightweight browser truck-driving MVP built with Vite, TypeScript, Three.js, HTML, and CSS. It does not use React, a game engine, a physics engine, external models, or extra gameplay libraries.
 
-The current MVP supports:
+The current build focuses on the core feel of a small Euro Truck Simulator-inspired delivery loop:
 
-- low-poly truck driving on a straight highway;
-- chase camera with smoothing;
-- keyboard controls for throttle, braking, steering, interaction, and reset;
-- a compact HUD with speed, gear, target distance, cargo state, and current objective;
-- a minimal delivery loop: drive to pickup, stop, attach cargo, drive to depot, stop, finish delivery;
-- orientation-aware delivery parking with distance, speed, and angle checks;
-- a delivery result overlay with time, distance, reward, balance, and a new-delivery button;
-- a simplified mechanic-testing map with road, depot start pad, pickup bay, delivery frame, signs, lamps, and minimal landmarks;
-- a primitive cargo trailer that starts at pickup, can be attached, follows the truck, and drives delivery validation;
-- Web Audio feel polish: procedural engine hum, soft brake sound, trailer attach clunk, and delivery success sound;
-- very light speed-based camera shake that is damped during parking;
-- main menu, pause menu, controls screen, and persisted settings.
+- job selection with five delivery jobs;
+- start at depot, drive to pickup, couple trailer, drive to delivery, park, complete job;
+- engine start/stop and parking brake;
+- automatic transmission with RPM, gears, shift delay, and gear-dependent torque;
+- axle-based truck steering where A/D steer the front wheels and the body turns only while moving;
+- articulated trailer simulation with independent trailer heading, hitch constraint, delayed alignment, reverse jackknife control, and real trailer angle HUD;
+- hitch-to-hitch coupling with alignment checks and a short coupling animation;
+- orientation-aware parking based on trailer position, speed, and angle;
+- DOM HUD, navigator, parking assist, job/result screens, pause/settings/controls menus;
+- Web Audio engine layers, brake hiss, coupling clank, success sound, and impact feedback;
+- bounded tire marks, dust, and smoke effects;
+- day/night cycle with accelerated game time, dynamic sky/fog/sun colors, night lamps, and auto headlights;
+- basic weather system with Clear, Fog, and Rain modes;
+- primitive-based low-poly truck, trailer, road, depot, pickup, and delivery visuals;
+- chase, close, parking, and free camera modes.
 
 ## Architecture
 
-Source code is split by responsibility:
+The simulation is the source of truth. Rendering, audio, HUD, and menus are adapters that read the current `GameState`.
 
-- `src/game/Game.ts` owns the frame loop and connects input, simulation, renderer, and HUD.
-- `src/game/input/KeyboardInput.ts` maps keyboard state to `InputState` and clears inputs on blur/visibility changes.
-- `src/game/simulation/TruckSimulation.ts` owns truck movement and the delivery state machine.
-- `src/game/simulation/types.ts` defines shared game, truck, input, and mission types.
-- `src/render/app/GameRenderer.ts` owns Three.js scene, camera, renderer, and per-frame visual sync.
-- `src/render/objects/createTruckView.ts` builds the low-poly truck.
-- `src/render/objects/createWorldView.ts` builds the simplified test map and parking-zone markers.
-- `src/render/lights/createLights.ts` sets up scene lighting.
-- `src/ui/Hud.ts` renders and updates the DOM overlay.
-- `src/styles.css` contains global layout and HUD styling.
-
-The simulation remains the source of truth. Three.js objects are view adapters and are updated from simulation state each frame.
+- `src/game/Game.ts`: frame loop, input/simulation/render/audio/UI coordination, settings application, F3 debug toggle.
+- `src/game/input/InputManager.ts`: persisted action-to-key mapping and key conflict detection.
+- `src/game/input/KeyboardInput.ts`: raw keyboard state, queued one-shot actions, input enable/disable while menus block gameplay.
+- `src/game/simulation/TruckSimulation.ts`: truck state, engine, parking brake, transmission, steering, trailer, coupling, collision response, delivery flow.
+- `src/game/simulation/types.ts`: shared state and input types.
+- `src/render/app/GameRenderer.ts`: Three.js scene, cameras, graphics quality, vehicle visual sync, lights/material animation, pooled tire effects.
+- `src/render/lights/createLights.ts`: reusable ambient/hemisphere/sun rig used by the day/night cycle.
+- `src/render/objects/createTruckView.ts`: primitive-based truck model.
+- `src/render/objects/createTrailerView.ts`: primitive-based trailer model.
+- `src/render/objects/createWorldView.ts`: simplified mechanic-testing world, pickup/delivery frames, route visuals.
+- `src/render/lights/createLights.ts`: static scene lighting.
+- `src/audio/AudioEngine.ts`: Web Audio engine, road/wind, brake, coupling, engine start/stop, impact, and success sounds.
+- `src/ui/Hud.ts`: gameplay HUD and feedback chips.
+- `src/ui/GameMenu.ts`: main menu, pause, settings, controls, job selection, FPS setting.
+- `src/ui/DevDebugOverlay.ts`: F3-only development stats overlay.
+- `src/styles.css`: DOM HUD/menu/debug styling.
 
 ## Controls
 
-- `W` / `ArrowUp`: accelerate
-- `S` / `ArrowDown`: brake and reverse at low speed
-- `A` / `ArrowLeft`: steer left
-- `D` / `ArrowRight`: steer right
-- `E`: attach cargo or finish delivery when parked in the active zone
-- `E`: attach the trailer when stopped close to it, then finish delivery when the trailer is parked correctly
-- `R`: reset the truck near the road
+Defaults are stored through the Input Manager and can be changed in Settings.
 
-## Delivery Completion Conditions
+- `W` / `ArrowUp`: throttle.
+- `S` / `ArrowDown`: brake, then reverse at low speed.
+- `A` / `ArrowLeft`: steer front wheels left.
+- `D` / `ArrowRight`: steer front wheels right.
+- `E`: interaction for coupling or delivery completion.
+- `R`: reset vehicle.
+- `C`: camera mode.
+- `Esc`: pause.
+- `I`: engine start/stop.
+- `Space`: parking brake.
+- `Z`: left indicator.
+- `X`: hazard lights.
+- `V`: right indicator.
+- `F3`: developer debug overlay.
 
-The pickup step requires the truck to be stopped close to the parked trailer.
+## Day/Night Cycle
 
-The delivery step uses the trailer, not just the truck. It requires all parking assist checks to be `OK`:
+`TruckSimulation` owns `gameTime` as a 0-24 hour value. Time advances by `minutesPerRealSecond`, which defaults to `8` and can be changed in Settings with the Time Speed slider.
 
-- distance: trailer is inside the delivery frame;
-- speed: truck and trailer rig is almost stopped;
-- angle: trailer heading is aligned with the parking direction.
+Settings also include:
 
-If the truck is in the delivery zone but facing the wrong direction, the HUD prompts: `Align truck with parking direction`.
+- `Set Time`: jumps the simulation clock to a chosen time of day;
+- `Auto Headlights`: lets the renderer turn truck headlights on during night hours.
 
-## Stabilization Changes
+`GameRenderer` reads `gameTime` and interpolates between day/night keyframes:
 
-- Added a small mission state machine covering pickup, hauling, and delivered states.
-- Added parking interaction checks requiring the truck to be near the active zone and almost stopped.
-- Added pickup and delivery zone markers in the world.
-- Replaced the delivery marker with a rectangular parking frame and direction arrow.
-- Added dynamic parking-frame color: neutral/red, yellow, and green.
-- Added Parking Assist to the HUD for distance, speed, and angle.
-- Added delivery result overlay with restart button.
-- Added the starting depot: asphalt yard, warehouse, docks, depot sign, containers, crates, pallets, fence, lamps, cones, and exit arrows.
-- Added an intro camera that frames the depot first and blends into the normal driving camera after the truck starts moving.
-- Fixed reverse behavior so holding `S` from a stop moves the truck backward.
-- Added trailer v1: parked pickup trailer, attach interaction, smooth follow behavior, HUD trailer status and angle, and delivery checks based on trailer position.
-- Added sound and feel polish with no external assets: Web Audio API engine/brake/attach/success sounds.
-- Tuned truck mass feel: heavier acceleration, smoother braking, and reduced acceleration while towing.
-- Added subtle camera shake based on speed, with parking dampening.
-- Added Map Polish v1: a cleaner depot layout, dedicated driveway to the road, segmented road markings, road-edge lines that avoid gameplay zones, route signs, ground arrows, extra lamps, and guardrails.
-- Added Visual Polish & Map Cleanup: removed temporary route arrows, replaced depot exit arrows with restrained lane guides, reduced cone clutter near the road exit, and added small depot planting to soften empty corners.
-- Added ETS2 Feeling Pass: warmer directional lighting, larger shadow coverage, calmer camera smoothing, longer fog depth, richer road/yard materials, wider visual shoulders, asphalt wear patches, larger warehouse/docks, improved depot props, larger signs/lights, varied tree scale, and small truck/trailer visual details.
-- Added Main Menu & Settings v1: startup menu, pause menu on `Esc`, controls screen, settings for graphics quality/camera shake/sound volume/engine sound/FPS/UI scale, gameplay input blocking while menus are open, and localStorage persistence.
-- Added Core Systems Refactor: simplified the world back to a low-noise mechanic-testing map, grouped mission constants, split truck update into speed/heading/movement phases, and hardened settings loading from localStorage.
-- Added Camera Modes & Driving Feedback v1: `C` cycles chase/close/parking cameras, the selected camera mode is stored with settings, HUD shows the active mode, and front wheels visually steer with input.
-- Added Navigator v1: compact DOM route panel with depot/pickup/delivery nodes, truck marker, attached-trailer marker, target marker, route progress, distance, and next-step hint.
-- Added Core Feel v1: rebuilt truck/trailer primitives, added smoothed throttle/brake/steering, heavier acceleration and braking, speed-limited steering, trailer lag/reverse fold behavior, jackknife angle limiting, and speed/reverse-aware camera pullback.
-- Added Truck Visual Polish v1: rebuilt the tractor silhouette with more realistic European cab-over proportions, detailed wheel/rim assemblies, multiple axles, suspension bars, fuel tanks, ladder, mirrors, visor, exhaust, lights, license plate, mudflaps, and fifth-wheel detail.
-- Added Vehicle Animation Polish v1: wheel rotation, front-wheel steering, steering-wheel motion, subtle cab idle vibration, braking/acceleration pitch, cornering roll, attached-trailer sway, and brake-light intensity changes without changing gameplay physics.
-- Added Lighting & Materials Polish v1: warmer sun/sky balance, visible sun disc, softer shadow settings, deeper atmospheric fog, color-managed output, and tuned material roughness/metalness for road, yard, truck, and trailer surfaces.
-- Added Free Camera mode: `C` cycles into a mouse-driven orbit camera with wheel zoom, while truck controls and gameplay state remain unchanged.
-- Added Audio Polish v1: replaced the single looping engine oscillator with persistent idle, load, and road/wind layers, smoother pitch/gain ramps, quieter idle, stronger acceleration load, and a softer brake hiss.
-- Added Engine & Transmission v1: truck state now includes RPM, automatic gears, shift timing, gear-dependent torque, RPM drop on upshift/downshift, HUD gear/RPM display, and audio pitch driven by RPM.
-- Added Truck Weight / Handling v1: heavier acceleration, longer braking, smoother throttle/brake response, stronger high-speed steering fade, low-speed steering boost, smoother steering return, straight-line stabilization, and speed loss in hard turns.
-- Added Parking & Low Speed Control v1: near-delivery throttle/reverse limiting, parking-speed caps, stronger low-speed steering, clearer parking assist warning labels, more specific parking hints, and a smoother parking camera.
-- Added Gameplay Feedback HUD v1: compact status strip now includes fuel, clearer gear/RPM/cargo/trailer angle status, and a small contextual feedback chip for braking, shifting, action availability, and parking alignment issues.
-- Added Job System v2: main menu now opens a job market with five selectable delivery jobs, each with title, cargo, distance, reward, and difficulty while reusing the existing pickup/delivery route.
-- Removed the prototype Cockpit View from active camera modes and deleted temporary cabin-interior geometry until the truck has a higher-quality model suitable for an in-cab view.
-- Moved the start position to the depot yard at `(-10, 0, -12)` so the first view starts inside the logistics base instead of on the center road.
-- Updated the intro-camera start check to measure distance from the depot start position, preserving the depot establishing shot after the start-position move.
-- Kept the playable road clamp at `x = +/-34`; the simplified road/depot/pickup/delivery layout remains inside that range.
+- 00:00: dark blue night, low sun intensity, shorter fog range, lamps on;
+- 06:00: warm morning, soft orange sun, medium visibility;
+- 12:00: bright neutral day, long visibility, lamps nearly off;
+- 18:15: orange evening, warmer fog and sunlight;
+- 21:00: blue night, lower visibility, lamps on.
 
-## Core Systems Audit
+The scene creates ambient, hemisphere, directional sun, and sun-disc objects once. The cycle only updates color, intensity, fog range, and positions each frame.
 
-- Control/input: good enough for MVP. Input mapping is centralized, one-shot actions are queued, and menu-open states now disable input cleanly. Still needs a remapping layer later.
-- Truck physics: heavier arcade truck handling with smoothed driver inputs, slower acceleration, longer braking, and stronger speed fade on steering. It still lacks tire/friction surfaces.
-- Trailer physics: suitable v1 follow model with stronger lag, predictable reverse folding, and jackknife angle limiting. It is still not a full articulated-vehicle physics model.
-- Camera: explicit chase/close/parking modes with settings-controlled shake, saved camera selection, speed pullback, and better reverse/trailer visibility.
-- HUD/UI: DOM-based and separated from WebGL. HUD, navigator, result screen, menu, settings, and FPS are functional, though UI state can later move into a small UI controller module.
-- Delivery system: mission state machine is compact and stable. Delivery uses trailer position, speed, and angle, which is the right boundary for the MVP.
-- Economy: minimal reward/balance only. It is not yet a full economy or persistent career system.
-- Saves/settings: settings are persisted and normalized through `localStorage`; game progression is not yet serialized beyond the Continue flag.
-- Project structure: simulation/render/input/ui/audio boundaries are mostly clean. The biggest remaining class is still `TruckSimulation`, though the core update path is now easier to extend.
-- Update loop/state management: `Game` remains the coordinator. Simulation remains the source of truth; renderer/audio/HUD are adapters.
+Night Visibility Fix v1 keeps night atmospheric but playable:
 
-## Audio Notes
+- night ambient and hemisphere light are brighter blue instead of near-black;
+- moonlight uses the existing directional sun light at low intensity;
+- truck headlights now include one reusable forward `SpotLight` plus brighter emissive lenses;
+- road/depot lamps include a limited set of reusable `PointLight` objects with shadows disabled;
+- road marking material gets a subtle night emissive boost;
+- night fog starts farther away and uses a longer range so it does not swallow the road.
 
-Audio starts only after the first user gesture (`pointerdown` or `keydown`) so browsers can unlock the `AudioContext`.
+Headlights & Lighting System v1 adds a proper vehicle lighting layer:
 
-Tunable sound/feel parameters:
+- `L` cycles manual light modes: Off -> Parking -> Low Beam -> High Beam -> Off.
+- Settings `Auto Headlights` keeps an automatic mode active until the player switches lights manually.
+- AUTO resolves to Low Beam during night hours and Off during daytime.
+- Parking Lights use marker/tail light emissive only and do not cast a driving beam.
+- Low Beam uses two warm reusable `SpotLight` beams with a wide cone and medium range.
+- High Beam uses the same reusable beams with higher intensity, narrower angle, and longer range.
+- Headlight geometry was retuned for ETS-style night driving: Low Beam now reaches about 78 m with a wide 43 degree cone, while High Beam reaches about 170 m with a stronger 30 degree cone and slower falloff.
+- The two beams overlap ahead of the truck and aim farther down the road instead of ending close to the bumper.
+- Rear lighting is split into marker lights, brake lights, reverse lights, indicators, and hazards.
+- Trailer lights are split into marker lights, brake lights, reverse lights, side markers, indicators, and reflectors while attached.
+- Street lamps use a small bounded set of reusable `PointLight` objects with shadows disabled.
+- No vehicle or street light objects are created in the update loop.
 
-- `AUDIO_TUNING` in `src/audio/AudioEngine.ts` for idle/load/wind volume, pitch range, smoothing, and brake hiss;
-- brake chirp duration/filter/gain in `AudioEngine.playBrake`;
-- attach clunk frequencies in `AudioEngine.playClunk`;
-- success note sequence in `AudioEngine.playSuccess`;
-- acceleration/brake/mass values in `TruckSimulation.ts`;
-- shake amplitude and parking dampening in `GameRenderer.ts`.
-- Improved HUD messaging so the player sees objective, cargo state, target distance, and available interaction.
-- Tuned vehicle feel slightly: lower top speed, stronger brakes, gentler steering, and bounded road recovery.
-- Improved camera offset so the road is less blocked by the trailer.
-- Cleared active keyboard input when the browser tab loses focus or becomes hidden.
-- Prevented default browser handling for game keys.
+## Weather System v1
+
+Weather is owned by `TruckSimulation` and exposed through `GameState.weather`.
+
+Weather state:
+
+- `weatherMode`: `clear`, `fog`, or `rain`;
+- `rainIntensity`;
+- `fogIntensity`;
+- `wetness`.
+
+Controls:
+
+- `F6`: Clear -> Fog -> Rain -> Clear;
+- Settings -> Weather can set the mode directly.
+
+Modes:
+
+- Clear: normal day/night lighting and dry road materials.
+- Fog: cold grey-blue fog, shorter visibility, no rain particles, dry handling.
+- Rain: bounded rain streak particles, small wheel splash particles, darker/glossier asphalt, darker yard/shoulders, mild haze, and wet handling.
+- Wet Road v1: rain wetness rises/dries smoothly, wet asphalt uses a darker color, lower roughness, and a tiny metalness lift so existing headlights and street lamps read as soft highlights without visible fake reflection planes.
+
+Rain driving feel is intentionally light:
+
+- braking is slightly weaker via `rainBrakeMultiplier`;
+- grip/steering/acceleration are slightly reduced via `rainGripMultiplier`.
+
+Performance:
+
+- rain and splash effects use fixed pools;
+- rain particles are hidden in Clear/Fog;
+- no rain materials, geometries, or lights are created during update;
+- wet road polish does not add extra reflection meshes; it only updates shared material properties;
+- F3 debug particles include rain/splash counts.
+
+## Stability Pass v1
+
+The current stability pass focuses on avoiding long-session slowdown and fixing reset/debug gaps without changing gameplay.
+
+Performance checks and limits:
+
+- Tire marks, dust, and smoke use fixed pools in `GameRenderer`.
+- Current effect limits are 24 tire marks, 16 dust puffs, and 8 smoke puffs.
+- Effect geometry is reused per pool; effects are hidden and recycled instead of being created every frame.
+- `clearEffects()` resets all effect pools and spawn timers on new delivery, restart, and vehicle reset.
+- Dynamic vehicle lights use emissive materials, not new real-time lights per frame.
+- Scene lighting is created once in `createLights.ts`.
+- Active light count is available through `GameRenderer.getPerformanceStats()`.
+- Graphics quality changes shadow usage and pixel ratio instead of recreating the scene.
+
+Bug checks:
+
+- Parking brake uses `approachZero(speed, 0, decel)` style logic and cannot push speed through zero into reverse.
+- Reset now turns the engine off, cancels engine start, sets parking brake on, clears speed/RPM/gear, cancels coupling animation, and resyncs attached trailer to the hitch.
+- Trailer collision response no longer uses aggressive side push-out. It damps speed, applies a small bounce along travel direction, uses impact cooldown, and adds damage once per impact window.
+- Coupling is hitch-to-hitch only: truck hitch distance, trailer hitch distance, heading alignment, and low speed are all checked before interaction can start.
+- Trailer remains an independent articulated body while attached and does not copy truck heading directly.
+- Engine idle vibration is disabled when the engine is off.
+
+## Debug Overlay
+
+Press `F3` to toggle the developer debug overlay.
+
+It displays:
+
+- FPS;
+- active particles;
+- active tire marks;
+- active real lights;
+- speed;
+- trailer angle;
+- engine state;
+- parking brake state.
+
+The overlay only collects renderer performance stats while it is visible or while the normal FPS setting is enabled.
+
+## Tuning Constants
+
+Main tuning lives in:
+
+- `VEHICLE_TUNING` in `src/game/simulation/TruckSimulation.ts`;
+- `EFFECT_TUNING` and `SUSPENSION_TUNING` in `src/render/app/GameRenderer.ts`;
+- `DAY_NIGHT_KEYFRAMES` in `src/render/app/GameRenderer.ts`;
+- `NIGHT_VISIBILITY_TUNING` in `src/render/app/GameRenderer.ts`;
+- `HEADLIGHT_TUNING` in `src/render/app/GameRenderer.ts`;
+- `WEATHER_RENDER_TUNING` in `src/render/app/GameRenderer.ts`;
+- `WEATHER_TUNING` in `src/game/simulation/TruckSimulation.ts`;
+- `AUDIO_TUNING` in `src/audio/AudioEngine.ts`.
+
+Important vehicle values include:
+
+- `wheelbase`, `maxSteerAngle`, `steerSpeed`, `steerReturnSpeed`;
+- `parkingBrakeDecel`, `parkingBrakeStopThreshold`;
+- `gearMaxSpeeds`, `gearTorque`, `shiftDuration`, `rpmResponse`;
+- `hitchAttachDistance`, `hitchAttachAngle`, `hitchSpeedLimit`;
+- `hitchToAxleDistance`, `trailerFollowRate`, `trailerHeadingDamping`, `maxJackknifeAngle`;
+- `trailerImpactSpeedDamping`, `trailerImpactBounceDistance`, `trailerImpactDamageMultiplier`, `trailerImpactCooldown`.
+
+## Known Limitations
+
+- The map is intentionally simplified for systems testing and is not a finished industrial zone.
+- Vehicle and trailer visuals are still primitive-based and not production model quality.
+- Collision is lightweight and only covers the truck/trailer interaction needed for the MVP.
+- There is no traffic, AI, advanced road network, full save/career system, or realistic tire model.
+- The free camera is useful for inspection but is not a production photo mode.
 
 ## Verification
 
-Commands run successfully:
+Required verification command:
 
 ```bash
 npm.cmd run build
 ```
 
-Manual/browser verification:
+Recommended manual smoke test:
 
-- Fresh production build loaded in browser from `dist`.
-- Canvas rendered correctly.
-- HUD displayed the current pickup objective and target distance.
-- Browser console reported no errors during smoke test.
-- Core Systems Refactor keeps pickup at `(-4.2, 0, 46)` and delivery at `(4.2, 0, 330)`.
-
-Simulation verification:
-
-- Starting mission phase is `pickup`.
-- Interacting while parked in the pickup zone changes phase to `hauling`.
-- Interacting while parked in the delivery zone changes phase to `delivered`.
-
-## Known Limitations
-
-- The world is intentionally simplified for systems testing and is no longer a detailed industrial route.
-- There is no collision system, traffic, advanced economy, save system, or route map.
-- The truck is built from simple primitives rather than GLB assets.
-- Dev server behavior may vary on this Windows/sandbox setup when port `5180` is already occupied; production build is the reliable verification path.
-
-## Recommended Next Stage
-
-Recommended systems work:
-
-- extract mission/economy persistence into a save module;
-- split trailer behavior into its own simulation helper if reverse handling is added;
-- introduce lightweight test coverage for pickup, attach, delivery, settings normalization, and menu input blocking.
+1. Start the game, press `W` before engine start: truck should not move and HUD should explain why.
+2. Press `I`, wait for engine start, release parking brake with `Space`, drive forward.
+3. Press `Space` while moving forward: truck must stop without rolling backward.
+4. Reset with `R`: engine should turn off, parking brake should be on, speed/RPM should be zero, effects should clear.
+5. Drive to pickup and try coupling from the side: it should fail or count as a collision, not attach.
+6. Align hitch-to-hitch, stop, press interaction: coupling animation should complete.
+7. Drive and turn with trailer: trailer angle should change naturally.
+8. Park in the delivery frame: distance, speed, and angle must be OK before delivery can complete.
+9. Toggle `F3`: debug overlay should show stable effect counts and no unbounded growth.
